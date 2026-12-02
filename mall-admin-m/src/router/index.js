@@ -63,6 +63,12 @@ const routes = [
     meta: { title: '商品详情' }
   },
   {
+    path: '/performance',
+    name: 'performance',
+    component: () => import('../views/PerformanceView.vue'),
+    meta: { title: '团队业绩' }
+  },
+  {
     path: '/withdraws',
     name: 'withdraws',
     component: () => import('../views/withdraw/WithdrawListView.vue'),

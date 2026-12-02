@@ -106,6 +106,7 @@ async function clearCache() {
 
     <van-cell-group inset class="group">
       <van-cell title="提现审核" is-link to="/withdraws" />
+      <van-cell title="团队业绩" is-link to="/performance" />
       <van-cell title="邀请门店" is-link to="/invite" />
       <van-cell title="修改手机号" :value="userStore.phone || '未绑定'" is-link @click="openPhone" />
     </van-cell-group>

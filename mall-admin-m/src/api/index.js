@@ -58,6 +58,11 @@ export const orderApi = {
   ship: (id, data) => post(`/orders/${id}/ship`, data)
 };
 
+export const performanceApi = {
+  records: (params) => get('/performance/records', params),
+  bonuses: (params) => get('/performance/bonuses', params)
+};
+
 export const withdrawApi = {
   page: (params) => get('/withdraws', params),
   detail: (id) => get(`/withdraws/${id}`),
