@@ -81,7 +81,7 @@
           </div>
         </el-tab-pane>
 
-        <el-tab-pane label="月结奖金" name="bonuses">
+        <el-tab-pane label="团队奖励" name="bonuses">
           <div class="filter-bar">
             <StoreSelect v-model="bonusQuery.storeId" placeholder="门店" style="width: 220px" @change="searchBonuses" />
             <el-date-picker
@@ -93,19 +93,24 @@
               @change="searchBonuses"
             />
             <el-button type="primary" @click="searchBonuses">查询</el-button>
-            <el-button type="success" :loading="settling" @click="settle">执行月结</el-button>
+            <el-button :loading="replaying" @click="replay">重算当月</el-button>
           </div>
           <el-table :data="bonuses" border stripe v-loading="bonusLoading">
             <el-table-column prop="month" label="月份" width="100" />
             <el-table-column prop="storeName" label="门店" min-width="140" show-overflow-tooltip />
-            <el-table-column label="业绩" width="130">
+            <el-table-column label="团队业绩" width="130">
               <template #default="{ row }"><span class="money">{{ fen2yuan(row.performance) }}</span></template>
             </el-table-column>
-            <el-table-column label="适用比例" width="100">
+            <el-table-column label="比例" width="80">
               <template #default="{ row }">{{ ratio2percent(row.rate) }}%</template>
             </el-table-column>
-            <el-table-column label="奖金金额" width="130">
-              <template #default="{ row }"><span class="money">{{ fen2yuan(row.bonusAmount) }}</span></template>
+            <el-table-column label="本次入账" width="130">
+              <template #default="{ row }">
+                <span class="money" :class="{ 'money--minus': row.bonusAmount < 0 }">{{ fen2yuan(row.bonusAmount) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="补差前已发" width="120">
+              <template #default="{ row }">{{ fen2yuan(row.prevAmount || 0) }}</template>
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
@@ -129,7 +134,7 @@
                   {{ bonusEmptyHint }}
                 </div>
                 <div class="empty-tip__sub">
-                  月结奖金需先执行结算：点上方「执行月结」，或等到每月结算日自动执行（结算日可在「系统 → 配置」中调整）。
+                  团队奖励在业绩产生时实时核算入账，无需手动结算。若当月数据有调整，可点「重算当月」重新核算。
                 </div>
               </div>
             </template>
@@ -230,7 +235,7 @@ import { fen2yuan, percent2ratio, ratio2percent, toQuery, yuan2fen } from '../..
 
 const tab = ref('rules');
 const saving = ref(false);
-const settling = ref(false);
+const replaying = ref(false);
 
 const rules = ref([]);
 const ruleLoading = ref(false);
@@ -387,22 +392,26 @@ async function saveReverse() {
   }
 }
 
-async function settle() {
-  const month = bonusQuery.month;
-  if (!month) return ElMessage.warning('请先在筛选条件选择结算月份');
-  await ElMessageBox.confirm(`确认执行 ${month} 月结？重复执行将跳过已结算门店。`, '月结', { type: 'warning' });
-  settling.value = true;
+async function replay() {
+  if (!bonusQuery.month) {
+    ElMessage.warning('请先选择要重算的月份');
+    return;
+  }
   try {
-    const result = await performanceApi.settle(month);
-    const failureText = result.failures && result.failures.length ? `，失败：${result.failures.join('；')}` : '';
-    ElMessageBox.alert(
-      `候选 ${result.candidateCount} 家，成功 ${result.settledCount} 家，跳过 ${result.skippedCount} 家，失败 ${result.failedCount} 家${failureText}`,
-      '月结结果',
-      { type: 'success' }
+    await ElMessageBox.confirm(
+      `将按当前团队业绩重新核算 ${bonusQuery.month} 的所有门店，只补差额，不会重复发放。确认继续？`,
+      '重算团队奖励', { type: 'warning' }
     );
+  } catch (e) {
+    return;
+  }
+  replaying.value = true;
+  try {
+    const res = await performanceApi.replay(bonusQuery.month);
+    ElMessage.success(`已重算 ${res} 家门店`);
     loadBonuses();
   } finally {
-    settling.value = false;
+    replaying.value = false;
   }
 }
 

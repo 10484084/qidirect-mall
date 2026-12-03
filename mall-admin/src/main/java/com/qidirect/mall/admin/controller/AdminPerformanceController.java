@@ -8,8 +8,8 @@ import com.qidirect.mall.domain.dto.admin.PerformanceRuleSaveRequest;
 import com.qidirect.mall.domain.vo.PerformanceBonusVO;
 import com.qidirect.mall.domain.vo.PerformanceRecordVO;
 import com.qidirect.mall.domain.vo.PerformanceRuleVO;
-import com.qidirect.mall.domain.vo.PerformanceSettleResultVO;
 import com.qidirect.mall.infra.security.SecurityUtils;
+import com.qidirect.mall.infra.service.PerformanceRealtimeService;
 import com.qidirect.mall.infra.service.PerformanceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +34,7 @@ import java.util.List;
 public class AdminPerformanceController {
 
     private final PerformanceService performanceService;
+    private final PerformanceRealtimeService performanceRealtimeService;
 
     @GetMapping("/rules")
     public ApiResponse<List<PerformanceRuleVO>> rules() {
@@ -67,6 +68,12 @@ public class AdminPerformanceController {
         return ApiResponse.ok(performanceService.recordPage(storeId, month, bizType, page, size));
     }
 
+    /** 按当前团队业绩重新核算指定月份，只补差额 */
+    @PostMapping("/replay")
+    public ApiResponse<Integer> replay(@RequestParam String month) {
+        return ApiResponse.ok(performanceRealtimeService.replay(month));
+    }
+
     @GetMapping("/bonuses")
     public ApiResponse<PageResult<PerformanceBonusVO>> bonuses(
             @RequestParam(required = false) Long storeId,
@@ -96,8 +103,4 @@ public class AdminPerformanceController {
     /**
      * 手动触发月结，便于联调与失败重跑；正式环境由定时任务调用。
      */
-    @PostMapping("/settle")
-    public ApiResponse<PerformanceSettleResultVO> settle(@RequestParam String month) {
-        return ApiResponse.ok(performanceService.settle(month));
-    }
 }

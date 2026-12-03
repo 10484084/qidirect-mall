@@ -112,7 +112,7 @@ export const performanceApi = {
   bonuses: (params) => get('/performance/bonuses', params),
   adjust: (data) => post('/performance/adjust', data),
   reverse: (id, data) => post(`/performance/bonuses/${id}/reverse`, data),
-  settle: (month) => post('/performance/settle', null, { params: { month } })
+  replay: (month) => post('/performance/replay', null, { params: { month } })
 };
 
 export const withdrawApi = {

@@ -26,6 +26,9 @@ public class PerformanceBonus {
     /** yyyy-MM */
     private String month;
 
+    /** 累计业务号，实时入账时记录触发本次补差的业绩单号 */
+    private String bizNo;
+
     /** 结算快照（分） */
     private Long performance;
 
@@ -34,6 +37,12 @@ public class PerformanceBonus {
     private BigDecimal rate;
 
     private Long bonusAmount;
+
+    /** 本次补差前的已发金额（分），补差金额 = bonusAmount - prevAmount */
+    private Long prevAmount;
+
+    /** 0 月结 1 实时累计 2 补差 */
+    private Integer kind;
 
     /** 0待生成 1已入账 2已冲正 */
     private Integer status;

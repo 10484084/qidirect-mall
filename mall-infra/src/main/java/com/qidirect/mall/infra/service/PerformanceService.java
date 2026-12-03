@@ -51,6 +51,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,6 +70,9 @@ public class PerformanceService {
     private static final int SOURCE_SYSTEM = 1;
     private static final int SOURCE_MANUAL = 2;
     private static final int STATUS_CREDITED = 1;
+
+    /** 团队业绩统计深度：本店往下两层 */
+    private static final int TEAM_MAX_DEPTH = 2;
     private static final int STATUS_REVERSED = 2;
     private static final long MAX_PAGE_SIZE = 100L;
 
@@ -83,6 +87,7 @@ public class PerformanceService {
     private final StoreGuard storeGuard;
     private final NoticeService noticeService;
     private final TransactionTemplate transactionTemplate;
+    private final PerformanceRealtimeService performanceRealtimeService;
 
     /**
      * 支付成功事务内写业绩流水。月份按支付成功时间归属，owner_path 留存支付时路径快照。
@@ -119,7 +124,10 @@ public class PerformanceService {
             performanceRecordMapper.insert(record);
         } catch (DuplicateKeyException e) {
             log.warn("业绩流水重复写入已忽略：bizType={} bizNo={}", bizType, bizNo);
+            return;
         }
+        // 业绩落库后立即核算团队奖励：重算本店与所有上级，只补差额
+        performanceRealtimeService.recalculate(storeId, record.getMonth(), bizNo);
     }
 
     public List<PerformanceRuleVO> rules() {
@@ -154,6 +162,11 @@ public class PerformanceService {
     /**
      * 月结：逐店事务，单店失败不影响其他门店，重跑时已结算门店跳过。
      */
+    /**
+     * @deprecated 团队奖励已改为业绩产生时实时核算（见 PerformanceRealtimeService），
+     * 月结入口不再对外提供，本方法仅保留供数据修复使用。
+     */
+    @Deprecated
     public PerformanceSettleResultVO settle(String month) {
         YearMonth yearMonth = requireMonth(month);
         LocalDateTime monthStart = yearMonth.atDay(1).atStartOfDay();
@@ -501,6 +514,10 @@ public class PerformanceService {
         return 0L;
     }
 
+    /**
+     * 团队范围：本店 + 往下两层（一级、二级下级），与推荐提成只发两级保持一致。
+     * path 形如 /1/2/3/，末段为自身 id，深度差 = 层级数。
+     */
     private List<Long> subtreeStoreIds(Store store) {
         if (StrUtil.isBlank(store.getPath())) {
             return List.of(store.getId());
@@ -508,7 +525,19 @@ public class PerformanceService {
         return storeMapper.selectList(Wrappers.<Store>lambdaQuery()
                         .likeRight(Store::getPath, store.getPath())
                         .orderByAsc(Store::getId))
-                .stream().map(Store::getId).toList();
+                .stream()
+                .filter(s -> layersBelow(store.getPath(), s.getPath()) <= TEAM_MAX_DEPTH)
+                .map(Store::getId).toList();
+    }
+
+    /**
+     * 目标门店相对本店的下沉层数：路径前缀相同，多出的段数即为层数。
+     * 自身返回 0，直接下级返回 1。
+     */
+    private int layersBelow(String basePath, String targetPath) {
+        String rest = StrUtil.nullToEmpty(targetPath).substring(
+                Math.min(StrUtil.nullToEmpty(targetPath).length(), StrUtil.nullToEmpty(basePath).length()));
+        return (int) Arrays.stream(rest.split("/")).filter(StrUtil::isNotBlank).count();
     }
 
     private void insertBonusEvent(Long storeId, String eventType, String bizNo, String title,
