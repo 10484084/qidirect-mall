@@ -27,7 +27,7 @@
           </van-pull-refresh>
         </van-tab>
 
-        <van-tab title="月结奖金" name="bonuses">
+        <van-tab title="团队奖励" name="bonuses">
           <van-pull-refresh v-model="refreshingBonus" @refresh="onRefreshBonus">
             <van-list v-model:loading="loadingBonus" :finished="finishedBonus" finished-text="没有更多了" @load="loadBonuses">
               <div v-for="row in bonuses" :key="row.id" class="row">
@@ -40,7 +40,7 @@
                   <span class="row-month">业绩 {{ fen2yuan(row.performance) }}</span>
                 </div>
               </div>
-              <van-empty v-if="!bonuses.length && finishedBonus" description="当前筛选没有月结记录，需先在电脑后台执行月结" />
+              <van-empty v-if="!bonuses.length && finishedBonus" description="当前筛选没有团队奖励记录" />
             </van-list>
           </van-pull-refresh>
         </van-tab>
@@ -77,7 +77,7 @@ const finished = ref(false);
 const refreshing = ref(false);
 let recordPage = 1;
 
-// 月结奖金
+// 团队奖励
 const bonuses = ref([]);
 const loadingBonus = ref(false);
 const finishedBonus = ref(false);

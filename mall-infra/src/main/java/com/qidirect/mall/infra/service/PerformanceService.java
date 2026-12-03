@@ -287,14 +287,7 @@ public class PerformanceService {
         }
         YearMonth yearMonth = requireMonth(request.month());
         Store store = storeGuard.requireStore(request.storeId());
-        Long settled = performanceBonusMapper.selectCount(Wrappers.<PerformanceBonus>lambdaQuery()
-                .eq(PerformanceBonus::getStoreId, store.getId())
-                .eq(PerformanceBonus::getMonth, yearMonth.toString())
-                .eq(PerformanceBonus::getRevisionOf, 0L));
-        if (settled != null && settled > 0) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
-                    "该月份已结算，请使用业绩奖冲正");
-        }
+        // 实时核算下没有"已结算"概念：修正只追加 ADJUST 业绩流水，随后触发重算自动补差或收回
         PerformanceRecord record = new PerformanceRecord();
         record.setStoreId(store.getId());
         record.setOwnerPath(StrUtil.nullToEmpty(store.getPath()));
@@ -305,7 +298,13 @@ public class PerformanceService {
         record.setSource(SOURCE_MANUAL);
         record.setOperatorId(operatorId == null ? 0L : operatorId);
         record.setRemark(request.remark().trim());
-        performanceRecordMapper.insert(record);
+        try {
+            performanceRecordMapper.insert(record);
+        } catch (DuplicateKeyException e) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "业绩修正重复提交");
+        }
+        // 修正后立即重算，多退少补
+        performanceRealtimeService.recalculate(store.getId(), yearMonth.toString(), record.getBizNo());
         return toRecordVO(record);
     }
 
@@ -316,64 +315,54 @@ public class PerformanceService {
     public PerformanceBonusVO reverse(Long bonusId, PerformanceReversalRequest request, Long operatorId) {
         PerformanceBonus original = performanceBonusMapper.selectById(bonusId);
         if (original == null) {
-            throw new BizException(ErrorCode.NOT_FOUND.getCode(), "业绩奖记录不存在");
+            throw new BizException(ErrorCode.NOT_FOUND.getCode(), "团队奖励记录不存在");
         }
-        if (Objects.equals(original.getStatus(), STATUS_REVERSED)) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "该记录已冲正");
-        }
-        Long revised = performanceBonusMapper.selectCount(Wrappers.<PerformanceBonus>lambdaQuery()
-                .eq(PerformanceBonus::getRevisionOf, bonusId));
-        if (revised != null && revised > 0) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "该记录已存在冲正记录");
-        }
-        long corrected = request.correctedPerformance();
-        long newBonus = original.getRate().multiply(BigDecimal.valueOf(corrected))
-                .setScale(0, RoundingMode.DOWN).longValue();
-        int claimed = performanceBonusMapper.update(null, Wrappers.<PerformanceBonus>lambdaUpdate()
-                .eq(PerformanceBonus::getId, bonusId)
-                .ne(PerformanceBonus::getStatus, STATUS_REVERSED)
-                .set(PerformanceBonus::getStatus, STATUS_REVERSED));
-        if (claimed == 0) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "该记录已冲正");
-        }
-
         Store store = storeMapper.selectById(original.getStoreId());
-        List<Long> subtree = store == null ? List.of() : subtreeStoreIds(store);
-        PerformanceBonus revision = new PerformanceBonus();
-        revision.setStoreId(original.getStoreId());
-        revision.setMonth(original.getMonth());
-        revision.setPerformance(corrected);
-        revision.setRuleId(original.getRuleId());
-        revision.setRate(original.getRate());
-        revision.setBonusAmount(newBonus);
-        revision.setStatus(STATUS_CREDITED);
-        revision.setPathSnapshot(StrUtil.nullToEmpty(original.getPathSnapshot()));
-        revision.setSubtreeSnapshot(JSONUtil.toJsonStr(subtree));
-        revision.setRevisionOf(bonusId);
-        revision.setSettledAt(LocalDateTime.now());
-        try {
-            performanceBonusMapper.insert(revision);
-        } catch (DuplicateKeyException e) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "该记录已存在冲正记录");
+        if (store == null) {
+            throw new BizException(ErrorCode.NOT_FOUND.getCode(), "门店不存在");
         }
 
-        long delta = newBonus - (original.getBonusAmount() == null ? 0L : original.getBonusAmount());
-        String remark = "业绩奖冲正，原记录id=" + bonusId;
-        if (StrUtil.isNotBlank(request.remark())) {
-            remark += "，" + request.remark().trim();
+        // 以「该门店本月团队业绩总额」为目标值，差多少补多少业绩流水，再由实时核算统一多退少补
+        String month = original.getMonth();
+        List<Long> team = performanceRealtimeService.teamStoreIds(store);
+        long current = 0L;
+        for (PerformanceRecord rec : performanceRecordMapper.selectList(
+                Wrappers.<PerformanceRecord>lambdaQuery()
+                        .eq(PerformanceRecord::getMonth, month)
+                        .in(PerformanceRecord::getStoreId, team))) {
+            current += rec.getAmount() == null ? 0L : rec.getAmount();
         }
-        if (delta != 0) {
-            walletService.applyCommissionDelta(original.getStoreId(), delta, WalletBizType.BONUS_REVERSAL,
-                    "BR-" + bonusId, WalletSource.MANUAL, null,
-                    operatorId == null ? 0L : operatorId, remark);
+        long target = request.correctedPerformance();
+        if (target < 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "修正后的团队业绩不能为负");
         }
-        insertBonusEvent(original.getStoreId(), "BONUS_REVERSAL", "BR-" + bonusId,
-                "业绩奖冲正", Math.abs(delta), delta > 0 ? 1 : (delta < 0 ? -1 : 0),
-                2, operatorId == null ? 0L : operatorId,
-                Map.of("originalId", bonusId, "originalBonus", original.getBonusAmount(),
-                        "correctedPerformance", corrected, "correctedBonus", newBonus,
-                        "delta", delta));
-        return toBonusVO(revision);
+        long delta = target - current;
+        if (delta == 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "修正后业绩与当前一致，无需调整");
+        }
+
+        PerformanceRecord record = new PerformanceRecord();
+        // 业绩流水记在本店，owner_path 用于追溯
+        record.setStoreId(store.getId());
+        record.setOwnerPath(StrUtil.nullToEmpty(store.getPath()));
+        record.setMonth(month);
+        record.setAmount(delta);
+        record.setBizType(PerformanceBizType.ADJUST.name());
+        record.setBizNo("A" + NO_FORMAT.format(LocalDateTime.now()) + RandomUtil.randomNumbers(4));
+        record.setSource(SOURCE_MANUAL);
+        record.setOperatorId(operatorId == null ? 0L : operatorId);
+        record.setRemark(StrUtil.blankToDefault(request.remark(), "团队业绩修正"));
+        performanceRecordMapper.insert(record);
+
+        performanceRealtimeService.recalculate(store.getId(), month, record.getBizNo());
+
+        PerformanceBonus latest = performanceBonusMapper.selectOne(Wrappers.<PerformanceBonus>lambdaQuery()
+                .eq(PerformanceBonus::getStoreId, store.getId())
+                .eq(PerformanceBonus::getMonth, month)
+                .eq(PerformanceBonus::getRevisionOf, 0L)
+                .orderByDesc(PerformanceBonus::getId)
+                .last("limit 1"));
+        return latest == null ? toBonusVO(original) : toBonusVO(latest);
     }
 
     public PageResult<PerformanceRecordVO> recordPage(Long storeId, String month, String bizType,
@@ -447,12 +436,26 @@ public class PerformanceService {
         long expectedBonus = current == null ? 0L
                 : current.getRate().multiply(BigDecimal.valueOf(teamPerformance))
                 .setScale(0, RoundingMode.DOWN).longValue();
-        List<PerformanceBonusVO> bonuses = performanceBonusMapper.selectList(
-                        Wrappers.<PerformanceBonus>lambdaQuery()
-                                .eq(PerformanceBonus::getStoreId, storeId)
-                                .eq(PerformanceBonus::getMonth, yearMonth.toString())
-                                .orderByDesc(PerformanceBonus::getId))
-                .stream().map(this::toBonusVO).toList();
+        // 门店端只展示「本月累计」一条，隐藏逐笔补差的过程记录，避免「收回」负值造成误解
+        List<PerformanceBonus> monthBonuses = performanceBonusMapper.selectList(
+                Wrappers.<PerformanceBonus>lambdaQuery()
+                        .eq(PerformanceBonus::getStoreId, storeId)
+                        .eq(PerformanceBonus::getMonth, yearMonth.toString())
+                        .eq(PerformanceBonus::getStatus, STATUS_CREDITED)
+                        .orderByAsc(PerformanceBonus::getId));
+        List<PerformanceBonusVO> bonuses = new ArrayList<>();
+        if (!monthBonuses.isEmpty()) {
+            long sum = 0L;
+            for (PerformanceBonus b : monthBonuses) {
+                sum += b.getBonusAmount() == null ? 0L : b.getBonusAmount();
+            }
+            PerformanceBonus last = monthBonuses.get(monthBonuses.size() - 1);
+            PerformanceBonusVO merged = new PerformanceBonusVO(last.getId(), last.getStoreId(),
+                    toBonusVO(last).storeName(), last.getMonth(), last.getPerformance(),
+                    last.getRuleId(), last.getRate(), sum, sum, last.getStatus(),
+                    last.getRevisionOf(), last.getSettledAt(), last.getCreatedAt());
+            bonuses.add(merged);
+        }
         return new StorePerformanceVO(yearMonth.toString(),
                 level == null ? "未开通" : level.getName(),
                 level != null && Objects.equals(level.getHasBonus(), 1),
@@ -610,7 +613,8 @@ public class PerformanceService {
         return new PerformanceBonusVO(bonus.getId(), bonus.getStoreId(),
                 store == null ? "" : StrUtil.blankToDefault(store.getName(), store.getNickname()),
                 bonus.getMonth(), bonus.getPerformance(),
-                bonus.getRuleId(), bonus.getRate(), bonus.getBonusAmount(), bonus.getStatus(),
+                bonus.getRuleId(), bonus.getRate(), bonus.getBonusAmount(),
+                bonus.getPrevAmount() == null ? 0L : bonus.getPrevAmount(), bonus.getStatus(),
                 bonus.getRevisionOf(), bonus.getSettledAt(), bonus.getCreatedAt());
     }
 

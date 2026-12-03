@@ -119,13 +119,13 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="settledAt" label="结算时间" width="170" />
+            <el-table-column prop="settledAt" label="入账时间" width="170" />
             <el-table-column label="操作" width="120" fixed="right">
               <template #default="{ row }">
                 <el-button v-if="row.status === 1 && !row.revisionOf" link type="danger" @click="openReverse(row)">
-                  冲正
+                  修正
                 </el-button>
-                <span v-else-if="row.revisionOf" class="text-muted">冲正记录</span>
+                <span v-else-if="row.revisionOf" class="text-muted">修正记录</span>
               </template>
             </el-table-column>
             <template #empty>
@@ -192,7 +192,7 @@
         <el-form-item label="原因" required>
           <el-input v-model="adjustForm.remark" type="textarea" :rows="3" maxlength="200" show-word-limit />
         </el-form-item>
-        <el-alert type="info" :closable="false" title="仅新增修正流水，已结算月份请使用冲正" />
+        <el-alert type="info" :closable="false" title="仅新增修正流水，已结算月份请使用修正" />
       </el-form>
       <template #footer>
         <el-button @click="adjustVisible = false">取消</el-button>
@@ -200,7 +200,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="reverseVisible" title="奖金冲正" width="460px">
+    <el-dialog v-model="reverseVisible" title="奖金修正" width="460px">
       <el-descriptions v-if="reverseRow" :column="2" border>
         <el-descriptions-item label="门店">{{ reverseRow.storeName }}</el-descriptions-item>
         <el-descriptions-item label="月份">{{ reverseRow.month }}</el-descriptions-item>
@@ -215,11 +215,11 @@
         <el-form-item label="原因">
           <el-input v-model="reverseForm.remark" type="textarea" :rows="3" maxlength="200" show-word-limit />
         </el-form-item>
-        <el-alert type="warning" :closable="false" title="将新增冲正记录，钱包仅记账差额" />
+        <el-alert type="warning" :closable="false" title="将新增修正记录，钱包仅记账差额" />
       </el-form>
       <template #footer>
         <el-button @click="reverseVisible = false">取消</el-button>
-        <el-button type="danger" :loading="saving" @click="saveReverse">确认冲正</el-button>
+        <el-button type="danger" :loading="saving" @click="saveReverse">确认修正</el-button>
       </template>
     </el-dialog>
   </div>
@@ -256,7 +256,7 @@ const bonusQuery = reactive({ storeId: null, month: '', page: 1, size: 20 });
 const bonusEmptyHint = computed(() => {
   const scope = bonusQuery.storeId ? '所选门店' : '全部门店';
   const month = bonusQuery.month || '全部月份';
-  return `当前筛选（${scope} · ${month}）没有月结记录`;
+  return `当前筛选（${scope} · ${month}）没有团队奖励记录`;
 });
 
 const adjustVisible = ref(false);
@@ -384,7 +384,7 @@ async function saveReverse() {
       correctedPerformance: yuan2fen(reverseForm.correctedYuan),
       remark: reverseForm.remark
     });
-    ElMessage.success('已冲正');
+    ElMessage.success('已修正');
     reverseVisible.value = false;
     loadBonuses();
   } finally {

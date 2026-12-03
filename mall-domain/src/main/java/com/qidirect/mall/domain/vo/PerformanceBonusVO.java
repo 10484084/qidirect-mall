@@ -15,6 +15,7 @@ public record PerformanceBonusVO(
         Long ruleId,
         BigDecimal rate,
         Long bonusAmount,
+        Long prevAmount,
         Integer status,
         Long revisionOf,
         LocalDateTime settledAt,

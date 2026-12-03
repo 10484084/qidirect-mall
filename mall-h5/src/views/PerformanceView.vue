@@ -76,10 +76,10 @@
           <div class="card-title">奖励记录</div>
           <div v-for="bonus in data.bonuses || []" :key="bonus.id" class="log-line">
             <div>
-              <div>{{ bonus.month }} 业绩奖</div>
+              <div>{{ bonus.month }} 团队奖励<span v-if="bonus.prevAmount" class="tag-sup">补差</span></div>
               <div class="muted small">
-                业绩 ¥{{ fenToYuan(bonus.performance) }} · 比例 {{ (Number(bonus.rate || 0) * 100).toFixed(2) }}%
-                <span v-if="bonus.status === 2"> · 已冲正</span>
+                团队业绩 ¥{{ fenToYuan(bonus.performance) }} · 比例 {{ (Number(bonus.rate || 0) * 100).toFixed(2) }}%
+                <span v-if="bonus.status === 2"> · 已修正</span>
               </div>
             </div>
             <span class="money">{{ fenToYuan(bonus.bonusAmount) }}</span>
@@ -143,6 +143,15 @@ onMounted(load);
 </script>
 
 <style scoped>
+.tag-sup {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--brand-soft, #edf4ea);
+  font-size: 10px;
+  color: var(--brand, #326940);
+}
+
 .loading {
   display: block;
   text-align: center;
