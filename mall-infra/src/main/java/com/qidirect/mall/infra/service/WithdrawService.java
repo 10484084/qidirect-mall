@@ -162,6 +162,10 @@ public class WithdrawService {
 
     boolean isOpenDay(LocalDate date) {
         for (String token : openDayTokens()) {
+            // any = 每天开放，供测试期或特殊运营活动使用
+            if ("any".equalsIgnoreCase(token)) {
+                return true;
+            }
             if ("last".equalsIgnoreCase(token)) {
                 if (date.getDayOfMonth() == date.lengthOfMonth()) {
                     return true;
@@ -203,7 +207,11 @@ public class WithdrawService {
 
     private String openDaysText() {
         return openDayTokens().stream()
-                .map(token -> "last".equalsIgnoreCase(token) ? "月末" : token + "日")
+                .map(token -> {
+                    if ("any".equalsIgnoreCase(token)) return "每日";
+                    if ("last".equalsIgnoreCase(token)) return "月末";
+                    return token + "日";
+                })
                 .collect(Collectors.joining("、"));
     }
 
