@@ -8,17 +8,14 @@ import com.qidirect.mall.common.api.PageResult;
 import com.qidirect.mall.common.exception.BizException;
 import com.qidirect.mall.common.exception.ErrorCode;
 import com.qidirect.mall.domain.entity.Notice;
-import com.qidirect.mall.domain.entity.Store;
 import com.qidirect.mall.domain.vo.NoticeVO;
 import com.qidirect.mall.infra.mapper.NoticeMapper;
 import com.qidirect.mall.infra.mapper.StoreMapper;
-import com.qidirect.mall.infra.sms.SmsGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 站内消息与短信：业务事件写入 notice，门店消息同时按模板发送短信（失败不影响业务）。
@@ -41,20 +38,16 @@ public class NoticeService {
     private static final long MAX_PAGE_SIZE = 100L;
 
     private final NoticeMapper noticeMapper;
-    private final StoreMapper storeMapper;
-    private final SmsGateway smsGateway;
 
+    /**
+     * 门店站内通知。
+     *
+     * 短信仅用于注册与忘记密码的验证码（见 SmsCodeService），业务通知一律只写站内消息，
+     * 不再调用短信通道。smsTemplateCode 参数保留以兼容既有调用方，不再产生短信。
+     */
     public void notifyStore(Long storeId, String title, String content,
                             String bizType, String bizNo, String smsTemplateCode) {
         insert(TARGET_STORE, storeId, title, content, bizType, bizNo);
-        if (StrUtil.isBlank(smsTemplateCode)) {
-            return;
-        }
-        Store store = storeMapper.selectById(storeId);
-        if (store == null || StrUtil.isBlank(store.getPhone())) {
-            return;
-        }
-        sendSms(store.getPhone(), smsTemplateCode, title, content);
     }
 
     public void notifyAdmins(String title, String content, String bizType, String bizNo) {
@@ -109,13 +102,4 @@ public class NoticeService {
         noticeMapper.insert(notice);
     }
 
-    private void sendSms(String phone, String templateCode, String title, String content) {
-        try {
-            smsGateway.send(phone, templateCode, Map.of(
-                    "title", StrUtil.nullToEmpty(title),
-                    "content", StrUtil.maxLength(StrUtil.nullToEmpty(content), 100)));
-        } catch (Exception e) {
-            log.warn("短信发送失败：phone={} template={} error={}", phone, templateCode, e.toString());
-        }
-    }
 }

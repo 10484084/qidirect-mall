@@ -132,12 +132,6 @@ export const noticeApi = {
   send: (data) => post('/notices/send', data)
 };
 
-export const smsTemplateApi = {
-  list: () => get('/sms-templates'),
-  create: (data) => post('/sms-templates', data),
-  update: (id, data) => put(`/sms-templates/${id}`, data)
-};
-
 export const adminUserApi = {
   page: (params) => get('/admin-users', params),
   create: (data) => post('/admin-users', data),
