@@ -13,7 +13,7 @@
 
     <groupId>com.qidirect</groupId>
     <artifactId>mall</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>pom</packaging>
     <name>qidirect-mall</name>
     <description>直销（加盟）商城一期</description>
