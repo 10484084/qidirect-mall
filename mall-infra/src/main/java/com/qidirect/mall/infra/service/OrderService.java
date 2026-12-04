@@ -59,6 +59,9 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class OrderService {
 
+    /** 包邮门槛：5000 元（分） */
+    private static final long FREE_SHIPPING_THRESHOLD = 500000L;
+
     private static final int STATUS_PENDING = 0;
     private static final int STATUS_PAID = 1;
     private static final int STATUS_SHIPPED = 2;
@@ -156,7 +159,9 @@ public class OrderService {
         order.setShipType(0);
         order.setShipCompany("");
         order.setShipNo("");
-        order.setShipRemark("");
+        // 运费政策：满 5000 元包邮，未满运费自理。标记在订单上，发货时厂家可直接看到
+        order.setShipRemark(totalAmount >= FREE_SHIPPING_THRESHOLD
+                ? "满5000元包邮" : "未满5000元，运费自理");
         order.setPayTime(onlineAmount == 0 ? now : null);
         orderInfoMapper.insert(order);
 

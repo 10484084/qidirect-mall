@@ -58,6 +58,10 @@
           <div class="flex-between"><span class="muted">预存抵扣</span><span>-¥{{ fenToYuan(depositAmount) }}</span></div>
           <div class="flex-between"><span class="muted">微信支付</span><span class="money">{{ fenToYuan(onlineAmount) }}</span></div>
         </div>
+        <div class="freight-tip" :class="{ 'freight-tip--free': freeShipping }">
+          <van-icon :name="freeShipping ? 'passed' : 'info-o'" />
+          <span>{{ freightText }}</span>
+        </div>
       </div>
     </div>
 
@@ -106,6 +110,17 @@ const depositAmount = computed(() => {
   return Math.min(totalAmount.value, depositBalance.value);
 });
 const onlineAmount = computed(() => Math.max(totalAmount.value - depositAmount.value, 0));
+
+// 运费规则：订单金额满 5000 元包邮，未满由门店自理
+const FREE_SHIPPING_THRESHOLD = 500000; // 分
+const freeShipping = computed(() => totalAmount.value >= FREE_SHIPPING_THRESHOLD);
+const freightText = computed(() => {
+  if (freeShipping.value) {
+    return '本单已满 5000 元，包邮';
+  }
+  const gap = FREE_SHIPPING_THRESHOLD - totalAmount.value;
+  return `本单未满 5000 元，运费自理；再订 ¥${fenToYuan(gap)} 可包邮`;
+});
 
 const giftLines = computed(() => {
   const map = new Map();
@@ -199,6 +214,24 @@ async function submit() {
 </script>
 
 <style scoped>
+.freight-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #fff7e6;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b26a00;
+}
+
+.freight-tip--free {
+  background: var(--brand-soft, #edf4ea);
+  color: var(--brand, #326940);
+}
+
 .checkout-page {
   padding-bottom: 90px;
 }
