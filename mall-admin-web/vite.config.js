@@ -37,7 +37,9 @@ export default defineConfig({
     proxy: {
       // 用正则限定边界，避免 /admin-web/ 被误代理到后端
       '^/admin/': { target: apiTarget, changeOrigin: true },
-      '^/files/': { target: apiTarget, changeOrigin: true }
+      // 后端 context-path 为 /admin，静态文件实际挂在 /admin/files/**
+      // 前端代码里图片地址仍是 /files/**，这里 rewrite 补上前缀，本地开发才不会 404
+      '^/files/': { target: apiTarget, changeOrigin: true, rewrite: (p) => '/admin' + p }
     }
   },
   build: {
