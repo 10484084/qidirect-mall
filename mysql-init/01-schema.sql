@@ -212,13 +212,16 @@ CREATE TABLE IF NOT EXISTS `recharge_activity` (
   `start_time`      DATETIME NULL,
   `end_time`        DATETIME NULL,
   `status`          TINYINT NOT NULL DEFAULT 1,
-  `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `active_mark`     TINYINT GENERATED ALWAYS AS (IF(`status` = 1, 1, NULL)) STORED COMMENT '仅启用活动占位',
+  UNIQUE KEY `uk_active` (`active_mark`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '预存活动';
 
 CREATE TABLE IF NOT EXISTS `recharge_activity_tier` (
-  `id`          BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  `activity_id` BIGINT UNSIGNED NOT NULL,
-  `level_id`    BIGINT UNSIGNED NOT NULL
+  `id`              BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  `activity_id`     BIGINT UNSIGNED NOT NULL,
+  `level_id`        BIGINT UNSIGNED NOT NULL,
+  `required_amount` BIGINT NOT NULL DEFAULT 0 COMMENT '活动预存门槛，0=按档位费'
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '活动档位';
 
 CREATE TABLE IF NOT EXISTS `recharge_order` (
@@ -227,6 +230,7 @@ CREATE TABLE IF NOT EXISTS `recharge_order` (
   `store_id`    BIGINT UNSIGNED NOT NULL,
   `activity_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `level_id`    BIGINT UNSIGNED NOT NULL,
+  `gift_level_id` BIGINT UNSIGNED NULL COMMENT '活动额度匹配档位',
   `amount`      BIGINT NOT NULL,
   `status`      TINYINT NOT NULL DEFAULT 0 COMMENT '0待支付 1已支付 2已取消 3异常 4已退款',
   `pay_time`    DATETIME NULL,
@@ -247,6 +251,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `total_amount`   BIGINT NOT NULL,
   `deposit_amount` BIGINT NOT NULL DEFAULT 0,
   `online_amount`  BIGINT NOT NULL DEFAULT 0,
+  `activity_paid_amount` BIGINT NOT NULL DEFAULT 0 COMMENT '本单活动额度抵扣金额',
   `status`         TINYINT NOT NULL DEFAULT 0 COMMENT '0待支付 1待发货 2已发货 3已完成 4已取消',
   `receiver_name`  VARCHAR(32) NOT NULL DEFAULT '',
   `receiver_phone` VARCHAR(20) NOT NULL DEFAULT '',
@@ -272,10 +277,45 @@ CREATE TABLE IF NOT EXISTS `order_item` (
   `sku_id`     BIGINT UNSIGNED NOT NULL,
   `spec_name`  VARCHAR(32) NOT NULL,
   `price`      BIGINT NOT NULL,
+  `activity_amount` BIGINT NOT NULL DEFAULT 0 COMMENT '本行分摊的活动额度金额',
   `qty`        INT NOT NULL,
   `is_gift`    TINYINT NOT NULL DEFAULT 0,
+  `gift_level_id` BIGINT UNSIGNED NULL COMMENT '赠品来源活动档位',
   KEY `idx_order` (`order_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单明细';
+
+CREATE TABLE IF NOT EXISTS `gift_quota` (
+  `id`               BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  `store_id`         BIGINT UNSIGNED NOT NULL,
+  `activity_id`      BIGINT UNSIGNED NOT NULL,
+  `level_id`         BIGINT UNSIGNED NOT NULL,
+  `source_no`        VARCHAR(32) NOT NULL COMMENT '来源预存单号',
+  `total_amount`     BIGINT NOT NULL,
+  `used_amount`      BIGINT NOT NULL DEFAULT 0,
+  `remaining_amount` BIGINT NOT NULL,
+  `status`           TINYINT NOT NULL DEFAULT 1 COMMENT '1有效 2作废',
+  `version`          INT NOT NULL DEFAULT 0,
+  `created_at`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_source` (`source_no`),
+  KEY `idx_store` (`store_id`, `status`, `level_id`, `created_at`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订货会活动预存额度';
+
+CREATE TABLE IF NOT EXISTS `gift_quota_log` (
+  `id`            BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  `quota_id`      BIGINT UNSIGNED NOT NULL,
+  `store_id`      BIGINT UNSIGNED NOT NULL,
+  `order_no`      VARCHAR(32) NOT NULL DEFAULT '' COMMENT '关联订单号/预存单号',
+  `type`          VARCHAR(16) NOT NULL COMMENT 'GRANT/USE/RESTORE/VOID',
+  `amount`        BIGINT NOT NULL,
+  `balance_after` BIGINT NOT NULL,
+  `operator_id`   BIGINT UNSIGNED NULL,
+  `remark`        VARCHAR(255) NULL,
+  `created_at`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_quota_type_order` (`quota_id`, `type`, `order_no`),
+  KEY `idx_order` (`order_no`),
+  KEY `idx_store` (`store_id`, `created_at`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '活动预存额度流水';
 
 CREATE TABLE IF NOT EXISTS `cart_item` (
   `id`         BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,

@@ -78,6 +78,7 @@ public class AdminAbnormalService {
     private final WalletService walletService;
     private final CommissionService commissionService;
     private final PerformanceService performanceService;
+    private final GiftQuotaService giftQuotaService;
     private final PaymentGateway paymentGateway;
 
     public PageResult<AbnormalOrderVO> page(String type, long page, long size) {
@@ -201,6 +202,7 @@ public class AdminAbnormalService {
         if ("REFUND".equals(action)) {
             requirePaySuccess(payment);
             refund(payment, order.getOrderNo(), order.getStoreId(), request, adminId);
+            giftQuotaService.voidBySourceNo(order.getOrderNo(), adminId, "异常预存单退款");
             markRechargeResolved(order.getId(), STATUS_REFUNDED, 2, adminId);
             return;
         }
@@ -269,6 +271,7 @@ public class AdminAbnormalService {
 
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
                 WalletSource.MANUAL, proofJson(request), adminId, remark(request));
+        giftQuotaService.grantForRechargeOnReopen(order, paidAt);
         Long levelId = store.getLevelId() == null ? 0L : store.getLevelId();
         insertLevelLog(store.getId(), levelId, levelId, walletBiz.name(), order.getOrderNo(),
                 order.getAmount());

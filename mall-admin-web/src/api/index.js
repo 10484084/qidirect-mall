@@ -82,6 +82,20 @@ export const purchaseApi = {
   offlineCollect: (data) => post('/purchase/offline-collect', data)
 };
 
+export const rechargeActivityApi = {
+  list: () => get('/recharge-activities'),
+  detail: (id) => get(`/recharge-activities/${id}`),
+  create: (data) => post('/recharge-activities', data),
+  update: (id, data) => put(`/recharge-activities/${id}`, data),
+  setStatus: (id, enabled) => put(`/recharge-activities/${id}/status`, null, { params: { enabled } })
+};
+
+export const giftQuotaApi = {
+  page: (params) => get('/gift-quotas', params),
+  logs: (id) => get(`/gift-quotas/${id}/logs`),
+  voidQuota: (id, remark) => post(`/gift-quotas/${id}/void`, null, { params: { remark } })
+};
+
 export const walletApi = {
   adjust: (data) => post('/wallets/adjust', data)
 };

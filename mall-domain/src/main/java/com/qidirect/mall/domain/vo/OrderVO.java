@@ -15,6 +15,7 @@ public record OrderVO(
         Long totalAmount,
         Long depositAmount,
         Long onlineAmount,
+        Long activityPaidAmount,
         Integer status,
         String receiverName,
         String receiverPhone,

@@ -75,6 +75,18 @@ export const menuRoutes = [
         meta: { title: '线下补款', perm: ['purchase:collect'], icon: 'ShoppingBag' }
       },
       {
+        path: 'activities',
+        name: 'recharge-activities',
+        component: () => import('../views/trade/RechargeActivityView.vue'),
+        meta: { title: '订货会活动', perm: ['purchase:collect'], icon: 'Calendar' }
+      },
+      {
+        path: 'gift-quotas',
+        name: 'gift-quotas',
+        component: () => import('../views/trade/GiftQuotaView.vue'),
+        meta: { title: '买赠额度', perm: ['finance:wallet'], icon: 'Present' }
+      },
+      {
         path: 'wallet-adjust',
         name: 'wallet-adjust',
         component: () => import('../views/trade/WalletAdjustView.vue'),

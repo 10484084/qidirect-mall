@@ -5,8 +5,10 @@ import com.qidirect.mall.domain.dto.store.PurchaseRequest;
 import com.qidirect.mall.domain.vo.AgreementVO;
 import com.qidirect.mall.domain.vo.PurchaseOptionVO;
 import com.qidirect.mall.domain.vo.PurchaseOrderVO;
+import com.qidirect.mall.domain.vo.RechargeActivityVO;
 import com.qidirect.mall.infra.security.SecurityUtils;
 import com.qidirect.mall.infra.service.PurchaseService;
+import com.qidirect.mall.infra.service.RechargeActivityService;
 import com.qidirect.mall.infra.util.ClientIpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -28,10 +30,19 @@ import java.util.List;
 public class PurchaseController {
 
     private final PurchaseService purchaseService;
+    private final RechargeActivityService rechargeActivityService;
 
     @GetMapping("/options")
     public ApiResponse<List<PurchaseOptionVO>> options() {
         return ApiResponse.ok(purchaseService.options(SecurityUtils.currentStoreId()));
+    }
+
+    /**
+     * 当前订货会活动，供 H5 展示。
+     */
+    @GetMapping("/activity")
+    public ApiResponse<RechargeActivityVO> activity() {
+        return ApiResponse.ok(rechargeActivityService.active());
     }
 
     @GetMapping("/agreement")

@@ -18,4 +18,7 @@ public class RechargeActivityTier {
     private Long activityId;
 
     private Long levelId;
+
+    /** 活动预存门槛；0 表示按档位费 */
+    private Long requiredAmount;
 }

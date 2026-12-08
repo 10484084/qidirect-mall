@@ -29,6 +29,9 @@ public class OrderInfo {
 
     private Long onlineAmount;
 
+    /** 本单活动额度抵扣金额 */
+    private Long activityPaidAmount;
+
     private Integer status;
 
     private String receiverName;

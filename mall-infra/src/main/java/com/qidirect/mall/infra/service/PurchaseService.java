@@ -91,6 +91,7 @@ public class PurchaseService {
     private final CommissionService commissionService;
     private final PerformanceService performanceService;
     private final OrderService orderService;
+    private final GiftQuotaService giftQuotaService;
     private final SysConfigService sysConfigService;
     private final NoticeService noticeService;
     private final StringRedisTemplate redisTemplate;
@@ -299,7 +300,8 @@ public class PurchaseService {
     }
 
     /**
-     * 已开通门店线下收款：金额由判定表计算，后台只读。
+     * 已开通门店线下收款：先选业务类型。
+     * UPGRADE 升级补差金额由判定表计算；RECHARGE 普通预存金额手动输入，按金额自动匹配档位。
      */
     @Transactional
     public PurchaseOrderVO offlineCollect(OfflineCollectRequest request, Long operatorId, String ip) {
@@ -308,10 +310,33 @@ public class PurchaseService {
         if (store.getLevelId() == null || store.getLevelId() == 0) {
             throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "未开通门店请使用代客开通");
         }
-        StoreLevel level = storeLevelService.requireLevel(request.levelId());
         validateOfflineMethod(request.offlineMethod());
         LocalDateTime receivedAt = request.receivedAt() == null ? LocalDateTime.now() : request.receivedAt();
-        PathDecision decision = decide(store, level, receivedAt);
+        String bizType = StrUtil.blankToDefault(request.bizType(), WalletBizType.UPGRADE.name()).toUpperCase();
+        PathDecision decision;
+        StoreLevel level;
+        if (WalletBizType.UPGRADE.name().equals(bizType)) {
+            if (request.levelId() == null) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "请选择升级档位");
+            }
+            level = storeLevelService.requireLevel(request.levelId());
+            decision = decide(store, level, receivedAt);
+            if (!WalletBizType.UPGRADE.name().equals(decision.action())) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
+                        "当前不满足升级补差条件，请选择普通预存");
+            }
+        } else if (WalletBizType.RECHARGE.name().equals(bizType)) {
+            if (request.amount() == null || request.amount() <= 0) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "请输入预存金额");
+            }
+            level = matchLevelByAmount(request.amount());
+            if (level == null) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "预存金额不能低于最低档位费");
+            }
+            decision = new PathDecision(WalletBizType.RECHARGE.name(), request.amount(), level);
+        } else {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "业务类型不正确");
+        }
         PaidContext context = new PaidContext(WalletSource.OFFLINE,
                 jsonArray(request.proofImages()),
                 operatorId, StrUtil.blankToDefault(request.remark(), "线下收款"),
@@ -319,6 +344,21 @@ public class PurchaseService {
         CreatedOrder created = createOrder(store, level, decision, null,
                 CHANNEL_OFFLINE, request.offlineMethod(), receivedAt, context);
         return toVO(created);
+    }
+
+    /**
+     * 普通预存按金额自动匹配最高达标档位：存 4 万匹配 3 万档，存 10 万匹配最高档。
+     */
+    private StoreLevel matchLevelByAmount(long amount) {
+        StoreLevel matched = null;
+        for (var vo : storeLevelService.listEnabled()) {
+            StoreLevel level = storeLevelService.requireLevel(vo.id());
+            if (level.getFee() != null && level.getFee() <= amount
+                    && (matched == null || level.getFee() > matched.getFee())) {
+                matched = level;
+            }
+        }
+        return matched;
     }
 
     private PathDecision decide(Store store, StoreLevel level, LocalDateTime now) {
@@ -618,6 +658,7 @@ public class PurchaseService {
                 ? WalletBizType.OFFLINE : WalletBizType.RECHARGE;
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
                 context.source(), context.proofImages(), context.operatorId(), context.remark());
+        giftQuotaService.grantForRecharge(order, paidAt);
 
         String title = context.source() == WalletSource.OFFLINE ? "线下收款预存" : "预存成功";
         String eventType = context.source() == WalletSource.OFFLINE

@@ -11,5 +11,7 @@ public record OrderItemVO(
         Long price,
         Integer qty,
         Integer isGift,
+        Long activityAmount,
+        Long giftLevelId,
         Long amount) {
 }

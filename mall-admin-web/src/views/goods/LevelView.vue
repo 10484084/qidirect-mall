@@ -65,7 +65,7 @@ async function submit() {
     upgradeDays: Number(form.upgradeDays) || 0,
     longTerm: isMaxLevel.value ? form.longTerm : 0,
     hasBonus: isMaxLevel.value ? form.hasBonus : 0,
-    hasGift: isMaxLevel.value ? form.hasGift : 0
+    hasGift: form.hasGift
   };
   if (editing.value) {
     await levelApi.update(editing.value.id, payload);
@@ -213,7 +213,10 @@ onMounted(load);
           />
         </el-form-item>
         <el-form-item label="买赠权益">
-          <el-switch v-model="form.hasGift" :active-value="1" :inactive-value="0" :disabled="!isMaxLevel" />
+          <el-switch v-model="form.hasGift" :active-value="1" :inactive-value="0" />
+          <span style="margin-left: 8px; color: #909399; font-size: 12px">
+            实际买赠以订货会活动的档位配置和活动额度为准
+          </span>
         </el-form-item>
       </el-form>
       <template #footer>

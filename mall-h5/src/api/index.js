@@ -22,8 +22,13 @@ export const storeApi = {
 
 export const purchaseApi = {
   options: () => get('/purchase/options'),
+  activity: () => get('/purchase/activity'),
   agreement: () => get('/purchase/agreement'),
   create: (data) => post('/purchase/orders', data)
+};
+
+export const giftQuotaApi = {
+  summary: () => get('/gift-quotas')
 };
 
 export const productApi = {

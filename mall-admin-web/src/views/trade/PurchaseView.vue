@@ -1,11 +1,11 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import ImageUploader from '../../components/ImageUploader.vue';
 import StoreSelect from '../../components/StoreSelect.vue';
 import { levelApi, purchaseApi, storeApi } from '../../api';
-import { OFFLINE_METHOD, OFFLINE_METHOD_OPTIONS } from '../../utils/dict';
-import { fen2yuan } from '../../utils/format';
+import { OFFLINE_METHOD_OPTIONS } from '../../utils/dict';
+import { fen2yuan, yuan2fen } from '../../utils/format';
 
 const levels = ref([]);
 const tab = ref('proxy');
@@ -28,11 +28,21 @@ const proxyForm = reactive({
 const collectFormRef = ref();
 const collectForm = reactive({
   storeId: null,
+  bizType: 'RECHARGE',
   levelId: null,
+  amountYuan: null,
   offlineMethod: 1,
   receivedAt: '',
   proofImages: [],
   remark: ''
+});
+
+const matchedLevel = computed(() => {
+  if (collectForm.bizType !== 'RECHARGE' || !collectForm.amountYuan) return null;
+  const fen = yuan2fen(collectForm.amountYuan);
+  return [...levels.value]
+    .filter((l) => l.fee <= fen)
+    .sort((a, b) => b.fee - a.fee)[0] || null;
 });
 
 const result = ref(null);
@@ -48,8 +58,10 @@ async function onStoreChange(store) {
   try {
     const detail = await storeApi.detail(store.id);
     storeInfo.value = detail;
-    if (tab.value === 'collect' && detail.profile && detail.profile.levelId) {
-      collectForm.levelId = detail.profile.levelId;
+    if (tab.value === 'collect') {
+      collectForm.bizType = 'RECHARGE';
+      collectForm.levelId = null;
+      collectForm.amountYuan = null;
     }
   } finally {
     loadingStore.value = false;
@@ -81,11 +93,25 @@ async function submitCollect() {
   if (!collectFormRef.value) return;
   const valid = await collectFormRef.value.validate().catch(() => false);
   if (!valid) return;
+  if (collectForm.bizType === 'UPGRADE' && !collectForm.levelId) {
+    ElMessage.warning('请选择升级档位');
+    return;
+  }
+  if (collectForm.bizType === 'RECHARGE' && !collectForm.amountYuan) {
+    ElMessage.warning('请输入预存金额');
+    return;
+  }
   submitting.value = true;
   try {
     result.value = await purchaseApi.offlineCollect({
-      ...collectForm,
-      receivedAt: collectForm.receivedAt || null
+      storeId: collectForm.storeId,
+      bizType: collectForm.bizType,
+      levelId: collectForm.bizType === 'UPGRADE' ? collectForm.levelId : null,
+      amount: collectForm.bizType === 'RECHARGE' ? yuan2fen(collectForm.amountYuan) : null,
+      offlineMethod: collectForm.offlineMethod,
+      receivedAt: collectForm.receivedAt || null,
+      proofImages: collectForm.proofImages,
+      remark: collectForm.remark
     });
     ElMessage.success('线下收款已登记');
   } finally {
@@ -195,7 +221,18 @@ onMounted(async () => {
                 当前档位：{{ storeInfo.profile.levelName || '未开通' }}
               </div>
             </el-form-item>
-            <el-form-item label="收款档位/金额" prop="levelId" :rules="[{ required: true, message: '请选择档位' }]">
+            <el-form-item label="业务类型" prop="bizType" :rules="[{ required: true, message: '请选择业务类型' }]">
+              <el-radio-group v-model="collectForm.bizType">
+                <el-radio value="RECHARGE">普通预存</el-radio>
+                <el-radio value="UPGRADE">升级补差</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item
+              v-if="collectForm.bizType === 'UPGRADE'"
+              label="升级档位"
+              prop="levelId"
+              :rules="[{ required: true, message: '请选择升级档位' }]"
+            >
               <el-select v-model="collectForm.levelId" placeholder="请选择档位" style="width: 320px">
                 <el-option
                   v-for="l in levels"
@@ -205,7 +242,23 @@ onMounted(async () => {
                 />
               </el-select>
               <span v-if="collectForm.levelId" class="store-tip">
-                应收：¥{{ fen2yuan(currentLevelFee(collectForm.levelId)) }}
+                需补差：¥{{ fen2yuan(Math.max(currentLevelFee(collectForm.levelId) - (storeInfo?.profile?.levelPaidAmount || 0), 0)) }}
+              </span>
+            </el-form-item>
+            <el-form-item
+              v-else
+              label="预存金额"
+              prop="amountYuan"
+              :rules="[{ required: true, message: '请输入预存金额' }]"
+            >
+              <el-input v-model="collectForm.amountYuan" placeholder="请输入金额（元）" style="width: 320px">
+                <template #append>元</template>
+              </el-input>
+              <span v-if="matchedLevel" class="store-tip">
+                自动匹配：{{ matchedLevel.name }}档
+              </span>
+              <span v-else-if="collectForm.amountYuan" class="store-tip text-danger">
+                低于最低档位费
               </span>
             </el-form-item>
             <el-form-item label="收款方式" prop="offlineMethod">
@@ -246,7 +299,6 @@ onMounted(async () => {
         <el-descriptions-item label="档位">{{ result.levelName }}</el-descriptions-item>
         <el-descriptions-item label="原档位">{{ result.beforeLevelId || '-' }}</el-descriptions-item>
         <el-descriptions-item label="金额">¥{{ fen2yuan(result.amount) }}</el-descriptions-item>
-        <el-descriptions-item label="收款方式">{{ OFFLINE_METHOD[result.offlineMethod] || '-' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ result.status === 1 ? '已收款' : '待支付' }}</el-descriptions-item>
       </el-descriptions>
       <el-empty v-else description="提交后在此显示结果" :image-size="60" />

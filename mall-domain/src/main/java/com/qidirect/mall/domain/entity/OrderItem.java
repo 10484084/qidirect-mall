@@ -25,7 +25,13 @@ public class OrderItem {
 
     private Long price;
 
+    /** 本行分摊的活动额度金额 */
+    private Long activityAmount;
+
     private Integer qty;
 
     private Integer isGift;
+
+    /** 赠品来源活动档位 */
+    private Long giftLevelId;
 }

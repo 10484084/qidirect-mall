@@ -39,7 +39,7 @@
         </div>
 
         <div v-if="giftLines.length" class="gift-box">
-          <div class="gift-title">赠品（随主货发出，不计金额）</div>
+          <div class="gift-title">预计赠品（以实际结算为准，随主货发出，不计金额）</div>
           <div v-for="(gift, index) in giftLines" :key="index" class="gift-line">
             {{ gift.productName }} · {{ gift.specName }} × {{ gift.qty }} 瓶
             <span class="tag-gift">赠品</span>

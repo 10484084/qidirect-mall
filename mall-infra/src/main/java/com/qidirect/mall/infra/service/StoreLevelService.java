@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 档位管理。长期提成、业绩奖、买赠只能由最高 sort 档位开启。
+ * 档位管理。长期提成、业绩奖只能由最高 sort 档位开启；买赠权益各档位均可开启。
  * 列表按金额（fee）升序返回，前台只展示启用档位。
  */
 @Service

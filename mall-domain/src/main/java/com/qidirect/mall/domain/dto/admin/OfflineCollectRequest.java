@@ -4,11 +4,15 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 /**
- * 已开通门店线下收款：金额由系统按判定表计算，后台只读。
+ * 已开通门店线下收款：先选业务类型。
+ * UPGRADE 升级补差：金额由系统按档位费差额计算，不生成买赠额度。
+ * RECHARGE 普通预存：金额手动输入，按金额自动匹配档位，活动期内生成买赠额度。
  */
 public record OfflineCollectRequest(
         @NotNull Long storeId,
-        @NotNull Long levelId,
+        String bizType,
+        Long levelId,
+        Long amount,
         @NotNull Integer offlineMethod,
         java.time.LocalDateTime receivedAt,
         List<String> proofImages,

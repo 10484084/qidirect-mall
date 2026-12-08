@@ -84,6 +84,7 @@ public class OrderService {
     private final CommissionService commissionService;
     private final PerformanceService performanceService;
     private final GiftRuleService giftRuleService;
+    private final GiftQuotaService giftQuotaService;
     private final SysConfigService sysConfigService;
     private final PaymentGateway paymentGateway;
     private final NoticeService noticeService;
@@ -139,19 +140,24 @@ public class OrderService {
             depositAmount = Math.min(totalAmount, walletService.getWallet(storeId).depositBalance());
         }
         long onlineAmount = totalAmount - depositAmount;
-        // 买赠只对使用了预存余额的订单生效：余额不足时允许「预存 + 微信」组合支付并照常享受，
-        // 余额为 0 只能全额在线支付，此时不参与买赠。
-        List<GiftRewardVO> gifts = depositAmount > 0
-                ? giftRuleService.calculateGifts(store, productBottles)
-                : List.of();
         LocalDateTime now = LocalDateTime.now();
+        String orderNo = newNo("O");
+
+        // 先扣预存再核销活动额度，保证额度核销与余额扣减在同一事务内完成。
+        if (depositAmount > 0) {
+            walletService.deductDepositForOrder(storeId, depositAmount, orderNo);
+        }
+        GiftQuotaService.QuotaConsumption consumption =
+                giftQuotaService.consume(storeId, depositAmount, orderNo);
+        List<GiftLine> giftLines = calculateGiftLines(consumption.paidByLevel(), productBottles, totalAmount);
 
         OrderInfo order = new OrderInfo();
-        order.setOrderNo(newNo("O"));
+        order.setOrderNo(orderNo);
         order.setStoreId(storeId);
         order.setTotalAmount(totalAmount);
         order.setDepositAmount(depositAmount);
         order.setOnlineAmount(onlineAmount);
+        order.setActivityPaidAmount(consumption.totalPaid());
         order.setStatus(onlineAmount == 0 ? STATUS_PAID : STATUS_PENDING);
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
@@ -166,11 +172,15 @@ public class OrderService {
         orderInfoMapper.insert(order);
 
         for (PaidLine line : paidLines) {
+            long lineAmount = line.price() * line.qty();
+            long activityAmount = totalAmount <= 0 ? 0L
+                    : lineAmount * consumption.totalPaid() / totalAmount;
             insertItem(order.getId(), line.productId(), line.skuId(), line.specName(),
-                    line.price(), line.qty(), 0);
+                    line.price(), activityAmount, line.qty(), 0, null);
         }
-        for (GiftRewardVO gift : gifts) {
-            insertItem(order.getId(), gift.productId(), gift.skuId(), gift.specName(), 0L, gift.qty(), 1);
+        for (GiftLine gift : giftLines) {
+            insertItem(order.getId(), gift.productId(), gift.skuId(), gift.specName(),
+                    0L, 0L, gift.qty(), 1, gift.levelId());
         }
 
         insertEvent(order, "ORDER", "订单已创建", totalAmount, 0, 0,
@@ -179,9 +189,6 @@ public class OrderService {
                 "门店「" + StrUtil.blankToDefault(store.getName(), store.getNickname())
                         + "」提交订单 " + order.getOrderNo() + "，金额 " + yuan(totalAmount),
                 "ORDER", order.getOrderNo());
-        if (depositAmount > 0) {
-            walletService.deductDepositForOrder(storeId, depositAmount, order.getOrderNo());
-        }
         if (onlineAmount > 0) {
             Payment payment = new Payment();
             payment.setPayNo(newNo("P"));
@@ -500,6 +507,7 @@ public class OrderService {
         }
         if (order.getDepositAmount() != null && order.getDepositAmount() > 0) {
             walletService.refundDepositForOrder(order.getStoreId(), order.getDepositAmount(), order.getOrderNo());
+            giftQuotaService.restore(order.getOrderNo());
         }
         if (payment != null) {
             paymentMapper.update(null, Wrappers.<Payment>lambdaUpdate()
@@ -569,7 +577,8 @@ public class OrderService {
         return new OrderVO(order.getId(), order.getOrderNo(), order.getStoreId(),
                 store == null ? null : StrUtil.blankToDefault(store.getName(), store.getNickname()),
                 store == null ? null : store.getPhone(),
-                order.getTotalAmount(), order.getDepositAmount(), order.getOnlineAmount(), order.getStatus(),
+                order.getTotalAmount(), order.getDepositAmount(), order.getOnlineAmount(),
+                order.getActivityPaidAmount(), order.getStatus(),
                 order.getReceiverName(), order.getReceiverPhone(), order.getReceiverAddr(),
                 order.getShipType(), order.getShipCompany(), order.getShipNo(),
                 parseImages(order.getShipImages()), order.getShipRemark(), order.getPayTime(),
@@ -581,19 +590,60 @@ public class OrderService {
         Product product = productMapper.selectById(item.getProductId());
         return new OrderItemVO(item.getProductId(), product == null ? "" : product.getName(),
                 item.getSkuId(), item.getSpecName(), item.getPrice(), item.getQty(), item.getIsGift(),
-                item.getPrice() * item.getQty());
+                item.getActivityAmount(), item.getGiftLevelId(), item.getPrice() * item.getQty());
+    }
+
+    /**
+     * 按活动额度所属档位分别计算赠品：每个档位只对「本档位抵扣额占订单总额」对应的商品瓶数生效。
+     */
+    private List<GiftLine> calculateGiftLines(Map<Long, Long> paidByLevel,
+                                              Map<Long, Integer> productBottles, long totalAmount) {
+        if (paidByLevel == null || paidByLevel.isEmpty() || totalAmount <= 0
+                || productBottles == null || productBottles.isEmpty()) {
+            return List.of();
+        }
+        Map<String, GiftLine> merged = new LinkedHashMap<>();
+        for (Map.Entry<Long, Long> levelEntry : paidByLevel.entrySet()) {
+            Long levelId = levelEntry.getKey();
+            long levelPaid = levelEntry.getValue() == null ? 0L : levelEntry.getValue();
+            if (levelId == null || levelPaid <= 0) {
+                continue;
+            }
+            Map<Long, Integer> eligibleBottles = new LinkedHashMap<>();
+            for (Map.Entry<Long, Integer> bottleEntry : productBottles.entrySet()) {
+                int bottles = bottleEntry.getValue() == null ? 0 : bottleEntry.getValue();
+                int eligible = (int) ((long) bottles * levelPaid / totalAmount);
+                if (eligible > 0) {
+                    eligibleBottles.put(bottleEntry.getKey(), eligible);
+                }
+            }
+            if (eligibleBottles.isEmpty()) {
+                continue;
+            }
+            for (GiftRewardVO gift : giftRuleService.calculateGiftsByLevel(levelId, eligibleBottles)) {
+                String key = gift.skuId() + ":" + levelId;
+                GiftLine existing = merged.get(key);
+                merged.put(key, existing == null
+                        ? new GiftLine(gift.productId(), gift.skuId(), gift.specName(), gift.qty(), levelId)
+                        : new GiftLine(existing.productId(), existing.skuId(), existing.specName(),
+                        existing.qty() + gift.qty(), levelId));
+            }
+        }
+        return new ArrayList<>(merged.values());
     }
 
     private void insertItem(Long orderId, Long productId, Long skuId, String specName,
-                            Long price, Integer qty, int isGift) {
+                            Long price, Long activityAmount, Integer qty, int isGift, Long giftLevelId) {
         OrderItem item = new OrderItem();
         item.setOrderId(orderId);
         item.setProductId(productId);
         item.setSkuId(skuId);
         item.setSpecName(specName);
         item.setPrice(price);
+        item.setActivityAmount(activityAmount == null ? 0L : activityAmount);
         item.setQty(qty);
         item.setIsGift(isGift);
+        item.setGiftLevelId(giftLevelId);
         orderItemMapper.insert(item);
     }
 
@@ -677,5 +727,8 @@ public class OrderService {
     }
 
     private record PaidLine(Long productId, Long skuId, String specName, Long price, Integer qty) {
+    }
+
+    private record GiftLine(Long productId, Long skuId, String specName, int qty, Long levelId) {
     }
 }
