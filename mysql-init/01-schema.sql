@@ -372,18 +372,21 @@ CREATE TABLE IF NOT EXISTS `performance_bonus` (
   `id`               BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
   `store_id`         BIGINT UNSIGNED NOT NULL,
   `month`            CHAR(7) NOT NULL,
+  `biz_no`           VARCHAR(64) NOT NULL DEFAULT '' COMMENT '触发本次补差的业绩单号',
   `performance`      BIGINT NOT NULL COMMENT '结算快照（分），不可直接编辑',
   `rule_id`          BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `rate`             DECIMAL(6,4) NOT NULL DEFAULT 0,
-  `bonus_amount`     BIGINT NOT NULL DEFAULT 0,
+  `bonus_amount`     BIGINT NOT NULL DEFAULT 0 COMMENT '本次入账金额',
+  `prev_amount`      BIGINT NOT NULL DEFAULT 0 COMMENT '本次补差前的已发金额',
+  `kind`             TINYINT NOT NULL DEFAULT 0 COMMENT '0月结 1实时累计 2补差',
   `status`           TINYINT NOT NULL DEFAULT 0 COMMENT '0待生成 1已入账 2已冲正',
   `path_snapshot`    VARCHAR(500) NOT NULL DEFAULT '',
   `subtree_snapshot` JSON NULL,
   `revision_of`      BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `settled_at`       DATETIME NULL,
   `created_at`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY `uk_store_month_rev` (`store_id`, `month`, `revision_of`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '业绩奖记录（revision_of=0 为原始记录）';
+  KEY `idx_store_month` (`store_id`, `month`, `revision_of`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '团队业绩奖励记录（实时补差，同店同月多条）';
 
 -- ============ 提现 ============
 
