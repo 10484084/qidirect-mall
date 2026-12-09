@@ -16,10 +16,6 @@
           <div class="hero-num">{{ fenToYuan(wallet.commissionBalance) }}</div>
           <div class="hero-label">佣金账户</div>
         </div>
-        <div class="hero-col">
-          <div class="hero-num">{{ fenToYuan(wallet.availableCommission) }}</div>
-          <div class="hero-label">可提金额</div>
-        </div>
       </div>
       <div class="hero-foot">
         <span class="hero-tip">冻结 {{ fenToYuan(wallet.frozenAmount) }} · 预存仅可下单抵扣</span>
@@ -64,7 +60,7 @@ import PageHeader from '../components/PageHeader.vue';
 import { walletApi } from '../api';
 import { bizTypeText, fenToYuan, formatTime } from '../utils/format';
 
-const wallet = ref({ depositBalance: 0, activityBalance: 0, commissionBalance: 0, frozenAmount: 0, availableCommission: 0 });
+const wallet = ref({ depositBalance: 0, activityBalance: 0, commissionBalance: 0, frozenAmount: 0 });
 const account = ref(1);
 const logs = ref([]);
 const page = ref(1);
@@ -136,7 +132,7 @@ onMounted(() => {
 
 .hero-cols {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 14px 10px;
 }
 

@@ -16,18 +16,18 @@
 
       <div class="wallet-row" @click="$router.push('/wallet')">
         <div class="wallet-item">
+          <div class="wallet-value">{{ fenToYuan(wallet.activityBalance) }}</div>
+          <div class="wallet-label">活动余额</div>
+        </div>
+        <div class="divider" />
+        <div class="wallet-item">
           <div class="wallet-value">{{ fenToYuan(wallet.depositBalance) }}</div>
-          <div class="wallet-label">预存余额</div>
+          <div class="wallet-label">常规余额</div>
         </div>
         <div class="divider" />
         <div class="wallet-item">
           <div class="wallet-value">{{ fenToYuan(wallet.commissionBalance) }}</div>
           <div class="wallet-label">佣金余额</div>
-        </div>
-        <div class="divider" />
-        <div class="wallet-item">
-          <div class="wallet-value">{{ fenToYuan(wallet.activityBalance) }}</div>
-          <div class="wallet-label">活动余额</div>
         </div>
       </div>
     </div>
@@ -92,7 +92,7 @@ import { useUserStore } from '../stores/user';
 import { fenToYuan } from '../utils/format';
 
 const user = useUserStore();
-const wallet = ref({ depositBalance: 0, commissionBalance: 0, availableCommission: 0 });
+const wallet = ref({ depositBalance: 0, activityBalance: 0, commissionBalance: 0 });
 const unread = ref(0);
 const products = ref([]);
 
