@@ -5,8 +5,12 @@
     <div class="wallet-hero">
       <div class="hero-cols">
         <div class="hero-col">
+          <div class="hero-num">{{ fenToYuan(wallet.activityBalance) }}</div>
+          <div class="hero-label">活动余额</div>
+        </div>
+        <div class="hero-col">
           <div class="hero-num">{{ fenToYuan(wallet.depositBalance) }}</div>
-          <div class="hero-label">预存账户</div>
+          <div class="hero-label">常规余额</div>
         </div>
         <div class="hero-col">
           <div class="hero-num">{{ fenToYuan(wallet.commissionBalance) }}</div>
@@ -32,7 +36,12 @@
       <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多了" @load="loadMore">
         <div v-for="log in logs" :key="log.id" class="card log-card">
           <div class="flex-between">
-            <span class="log-type">{{ bizTypeText(log.bizType) }}</span>
+            <span class="log-type">
+              {{ bizTypeText(log.bizType) }}
+              <span v-if="log.account === 1" class="balance-tag" :class="log.balanceType === 1 ? 'tag-activity' : 'tag-normal'">
+                {{ log.balanceType === 1 ? '活动' : '常规' }}
+              </span>
+            </span>
             <span :class="log.direction === 1 ? 'success' : 'danger'" class="log-amount">
               {{ log.direction === 1 ? '+' : '-' }}{{ fenToYuan(log.amount) }}
             </span>
@@ -55,7 +64,7 @@ import PageHeader from '../components/PageHeader.vue';
 import { walletApi } from '../api';
 import { bizTypeText, fenToYuan, formatTime } from '../utils/format';
 
-const wallet = ref({ depositBalance: 0, commissionBalance: 0, frozenAmount: 0, availableCommission: 0 });
+const wallet = ref({ depositBalance: 0, activityBalance: 0, commissionBalance: 0, frozenAmount: 0, availableCommission: 0 });
 const account = ref(1);
 const logs = ref([]);
 const page = ref(1);
@@ -95,6 +104,27 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.balance-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 16px;
+  vertical-align: 1px;
+}
+
+.tag-activity {
+  background: #fff3e0;
+  color: #d97706;
+}
+
+.tag-normal {
+  background: #eef2f7;
+  color: #5b6b7d;
+}
+
 .wallet-hero {
   margin: 12px;
   padding: 18px;
@@ -105,23 +135,29 @@ onMounted(() => {
 }
 
 .hero-cols {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px 10px;
 }
 
 .hero-col {
-  flex: 1;
   min-width: 0;
 }
 
+/* 金额可能到 7 位（如 1234567.89），用 clamp 自适应字号，避免被省略号截断 */
 .hero-num {
-  font-size: 22px;
+  font-size: clamp(15px, 4.6vw, 22px);
   font-weight: 600;
   color: #fff;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  word-break: break-all;
+  letter-spacing: -0.5px;
+}
+
+.hero-label {
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 2px;
 }
 
 .hero-label {

@@ -6,6 +6,7 @@ package com.qidirect.mall.domain.vo;
 public record WalletVO(
         Long storeId,
         long depositBalance,
+        long activityBalance,
         long commissionBalance,
         long frozenAmount,
         long availableCommission) {

@@ -408,7 +408,7 @@ async function saveGiftRule(saved) {
     }
     const payload = {
       productId: saved.id,
-      levelId: Number(rule.levelId) || 0,
+      levelId: 0,
       thresholdSkuId: thresholdTarget.id,
       giftSkuId: target.id,
       thresholdQty: Number(rule.thresholdQty) || 1,
@@ -583,9 +583,6 @@ onMounted(async () => {
             <el-button link type="primary" @click="addGiftRule">+ 新增规则</el-button>
           </div>
           <div v-for="(rule, idx) in giftRules" :key="idx" class="gift-row">
-            <el-select v-model="rule.levelId" class="gift-level" placeholder="档位">
-              <el-option v-for="lv in sortedLevels" :key="lv.id" :label="lv.name" :value="lv.id" />
-            </el-select>
             <span class="gift-row__label">买</span>
             <el-input v-model="rule.thresholdQty" class="gift-qty" placeholder="数量" />
             <el-select v-model="rule.thresholdSpecName" class="gift-spec" placeholder="规格">
@@ -599,7 +596,7 @@ onMounted(async () => {
             <el-button link type="danger" @click="removeGiftRule(idx)">删除</el-button>
           </div>
           <div v-if="!giftRules.length" class="gift-box__empty">尚未添加规则，点击右上角「+ 新增规则」</div>
-          <p class="gift-box__tip">每个档位可配置独立规则：体验店、旗舰店、服务商各配各的，赠品与门槛可以不同。同一档位配多条时按已达成的最高门槛执行。买赠仅对使用预存余额支付的订单生效，余额为 0 全额在线支付不参与。</p>
+          <p class="gift-box__tip">买赠规则为全局配置，所有档位共用同一套规则。配多条时按已达成的最高门槛执行。买赠仅对使用预存余额支付的订单生效，余额为 0 全额在线支付不参与。</p>
         </el-card>
 
         <div class="media-row">

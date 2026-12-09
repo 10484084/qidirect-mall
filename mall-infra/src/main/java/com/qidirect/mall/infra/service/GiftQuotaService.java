@@ -366,7 +366,7 @@ public class GiftQuotaService {
     }
 
     public record QuotaConsumption(Map<Long, Long> paidByLevel, long totalPaid) {
-        static QuotaConsumption empty() {
+        public static QuotaConsumption empty() {
             return new QuotaConsumption(Map.of(), 0L);
         }
     }

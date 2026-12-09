@@ -24,6 +24,9 @@ public class WalletLog {
     /** 1 预存，2 佣金 */
     private Integer account;
 
+    /** 0常规 1活动 */
+    private Integer balanceType;
+
     /** WalletBizType 名称 */
     private String bizType;
 

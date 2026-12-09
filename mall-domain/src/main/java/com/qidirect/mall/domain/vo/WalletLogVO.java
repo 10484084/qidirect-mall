@@ -9,6 +9,7 @@ import java.util.List;
 public record WalletLogVO(
         Long id,
         Integer account,
+        Integer balanceType,
         String bizType,
         Integer direction,
         Long amount,

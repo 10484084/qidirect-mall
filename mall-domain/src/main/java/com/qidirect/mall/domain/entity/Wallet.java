@@ -21,6 +21,9 @@ public class Wallet {
 
     private Long depositBalance;
 
+    /** 活动余额（活动期预存，带买赠额度），优先于常规余额扣减 */
+    private Long activityBalance;
+
     private Long commissionBalance;
 
     private Long frozenAmount;

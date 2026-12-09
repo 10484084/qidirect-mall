@@ -82,7 +82,7 @@ public class GiftRuleService {
      * 门店端可见的买赠规则：仅活动额度所属档位、商品开启 V3 买赠且规则处于启用有效期内。
      */
     public GiftRuleVO visibleRule(Long levelId, Product product) {
-        if (levelId == null || levelId <= 0 || !Objects.equals(product.getV3GiftEnabled(), 1)) {
+        if (!Objects.equals(product.getV3GiftEnabled(), 1)) {
             return null;
         }
         GiftRule rule = activeRule(product.getId(), levelId, LocalDateTime.now());
@@ -103,7 +103,7 @@ public class GiftRuleService {
      * 按指定活动档位计算赠品：订货会额度归属哪个档位，就按哪个档位的规则送。
      */
     public List<GiftRewardVO> calculateGiftsByLevel(Long levelId, Map<Long, Integer> productBottles) {
-        if (levelId == null || levelId <= 0 || productBottles == null || productBottles.isEmpty()) {
+        if (productBottles == null || productBottles.isEmpty()) {
             return List.of();
         }
         LocalDateTime now = LocalDateTime.now();
@@ -172,9 +172,9 @@ public class GiftRuleService {
         }
 
         GiftRule rule = id == null ? new GiftRule() : requireRule(id);
-        Long levelId = request.levelId() == null ? 0L : request.levelId();
+        // 买赠已改为全局配置，所有规则统一记为 level_id=0
         rule.setProductId(product.getId());
-        rule.setLevelId(levelId);
+        rule.setLevelId(0L);
         rule.setThresholdSkuId(thresholdSkuId);
         rule.setGiftSkuId(request.giftSkuId());
         rule.setThresholdQty(request.thresholdQty());
@@ -212,12 +212,14 @@ public class GiftRuleService {
     /**
      * 商品当前生效的买赠规则（可配置多条阶梯规则）。
      */
+    /**
+     * 买赠规则已改为全局配置：不再区分档位，所有门店统一使用 level_id=0 的规则。
+     */
     private List<GiftRule> activeRules(Long productId, Long levelId, LocalDateTime now) {
-        Long lv = levelId == null ? 0L : levelId;
         return giftRuleMapper.selectList(Wrappers.<GiftRule>lambdaQuery()
                         .eq(GiftRule::getProductId, productId)
                         .eq(GiftRule::getEnabled, 1)
-                        .and(w -> w.eq(GiftRule::getLevelId, 0L).or().eq(GiftRule::getLevelId, lv))
+                        .eq(GiftRule::getLevelId, 0L)
                         .orderByAsc(GiftRule::getThresholdQty))
                 .stream()
                 .filter(rule -> rule.getStartTime() == null || !now.isBefore(rule.getStartTime()))

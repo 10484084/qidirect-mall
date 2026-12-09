@@ -27,8 +27,13 @@
 
       <el-table :data="rows" border stripe v-loading="loading">
         <el-table-column prop="storeName" label="门店" min-width="140" show-overflow-tooltip />
-        <el-table-column label="账户" width="110">
-          <template #default="{ row }">{{ WALLET_ACCOUNT[row.account] || '-' }}</template>
+        <el-table-column label="账户" width="140">
+          <template #default="{ row }">
+            {{ WALLET_ACCOUNT[row.account] || '-' }}
+            <el-tag v-if="row.account === 1" size="small" :type="row.balanceType === 1 ? 'warning' : 'info'">
+              {{ row.balanceType === 1 ? '活动' : '常规' }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column prop="bizType" label="业务类型" width="150" />
         <el-table-column label="变动" width="130">

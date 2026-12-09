@@ -32,6 +32,9 @@ public class OrderInfo {
     /** 本单活动额度抵扣金额 */
     private Long activityPaidAmount;
 
+    /** 常规余额抵扣（分） */
+    private Long normalPaidAmount;
+
     private Integer status;
 
     private String receiverName;

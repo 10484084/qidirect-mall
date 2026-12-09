@@ -135,20 +135,33 @@ public class OrderService {
             totalAmount += levelPrice.getPrice() * cartItem.getQty();
             productBottles.merge(product.getId(), sku.getFactor() * cartItem.getQty(), Integer::sum);
         }
-        long depositAmount = 0L;
+        // 预存余额：优先扣活动余额，不足部分扣常规余额。
+        // 买赠只认「纯活动余额支付」：一旦动用到常规余额或微信支付，整单不享赠品。
+        long activityAvailable = 0L;
+        long normalAvailable = 0L;
         if (request.depositEnabled() && totalAmount > 0) {
-            depositAmount = Math.min(totalAmount, walletService.getWallet(storeId).depositBalance());
+            var wallet = walletService.getWallet(storeId);
+            activityAvailable = wallet.activityBalance();
+            normalAvailable = wallet.depositBalance();
         }
+        long fromActivity = Math.min(totalAmount, activityAvailable);
+        long remaining = totalAmount - fromActivity;
+        long fromNormal = Math.min(remaining, normalAvailable);
+        long depositAmount = fromActivity + fromNormal;
         long onlineAmount = totalAmount - depositAmount;
+        // 只有「全额用活动余额付清、且无在线支付」才享买赠
+        boolean giftEligible = fromActivity > 0 && fromNormal == 0 && onlineAmount == 0;
         LocalDateTime now = LocalDateTime.now();
         String orderNo = newNo("O");
 
-        // 先扣预存再核销活动额度，保证额度核销与余额扣减在同一事务内完成。
+        // 先扣余额再核销活动额度，保证额度核销与余额扣减在同一事务内完成。
         if (depositAmount > 0) {
-            walletService.deductDepositForOrder(storeId, depositAmount, orderNo);
+            walletService.deductDepositForOrderCombined(storeId, depositAmount, orderNo);
         }
         GiftQuotaService.QuotaConsumption consumption =
-                giftQuotaService.consume(storeId, depositAmount, orderNo);
+                giftEligible
+                        ? giftQuotaService.consume(storeId, fromActivity, orderNo)
+                        : GiftQuotaService.QuotaConsumption.empty();
         List<GiftLine> giftLines = calculateGiftLines(consumption.paidByLevel(), productBottles, totalAmount);
 
         OrderInfo order = new OrderInfo();
@@ -157,7 +170,8 @@ public class OrderService {
         order.setTotalAmount(totalAmount);
         order.setDepositAmount(depositAmount);
         order.setOnlineAmount(onlineAmount);
-        order.setActivityPaidAmount(consumption.totalPaid());
+        order.setActivityPaidAmount(fromActivity);
+        order.setNormalPaidAmount(fromNormal);
         order.setStatus(onlineAmount == 0 ? STATUS_PAID : STATUS_PENDING);
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
@@ -506,7 +520,10 @@ public class OrderService {
             return;
         }
         if (order.getDepositAmount() != null && order.getDepositAmount() > 0) {
-            walletService.refundDepositForOrder(order.getStoreId(), order.getDepositAmount(), order.getOrderNo());
+            walletService.refundDepositForOrderCombined(order.getStoreId(),
+                    order.getActivityPaidAmount() == null ? 0L : order.getActivityPaidAmount(),
+                    order.getNormalPaidAmount() == null ? 0L : order.getNormalPaidAmount(),
+                    order.getOrderNo());
             giftQuotaService.restore(order.getOrderNo());
         }
         if (payment != null) {

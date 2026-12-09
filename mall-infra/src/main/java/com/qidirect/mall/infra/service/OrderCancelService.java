@@ -193,7 +193,10 @@ public class OrderCancelService {
                 throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "订单状态已变化，无法取消");
             }
             if (depositAmount > 0) {
-                walletService.refundDepositForOrder(order.getStoreId(), depositAmount, order.getOrderNo());
+                walletService.refundDepositForOrderCombined(order.getStoreId(),
+                        order.getActivityPaidAmount() == null ? 0L : order.getActivityPaidAmount(),
+                        order.getNormalPaidAmount() == null ? 0L : order.getNormalPaidAmount(),
+                        order.getOrderNo());
                 giftQuotaService.restore(order.getOrderNo());
             }
             if (onlineAmount > 0) {

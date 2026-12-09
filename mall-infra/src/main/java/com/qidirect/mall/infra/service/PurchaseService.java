@@ -88,6 +88,7 @@ public class PurchaseService {
     private final AgreementService agreementService;
     private final StoreGuard storeGuard;
     private final WalletService walletService;
+    private final RechargeActivityService rechargeActivityService;
     private final CommissionService commissionService;
     private final PerformanceService performanceService;
     private final OrderService orderService;
@@ -661,8 +662,10 @@ public class PurchaseService {
 
         WalletBizType walletBiz = context.source() == WalletSource.OFFLINE
                 ? WalletBizType.OFFLINE : WalletBizType.RECHARGE;
+        // 活动期内预存入「活动余额」，其外入「常规余额」
+        boolean inActivity = rechargeActivityService.active() != null;
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
-                context.source(), context.proofImages(), context.operatorId(), context.remark());
+                context.source(), context.proofImages(), context.operatorId(), context.remark(), inActivity);
         giftQuotaService.grantForRecharge(order, paidAt);
 
         String title = context.source() == WalletSource.OFFLINE ? "线下收款预存" : "预存成功";

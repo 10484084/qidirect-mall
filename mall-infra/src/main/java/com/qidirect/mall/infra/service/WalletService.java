@@ -71,16 +71,113 @@ public class WalletService {
     @Transactional
     public long creditDeposit(Long storeId, long amount, WalletBizType bizType, String bizNo,
                               WalletSource source, String proofImages, Long operatorId, String remark) {
+        return creditDeposit(storeId, amount, bizType, bizNo, source, proofImages, operatorId, remark, false);
+    }
+
+    /**
+     * 预存入账，activity=true 时入活动余额（活动期预存，带买赠额度），否则入常规余额。
+     */
+    @Transactional
+    public long creditDeposit(Long storeId, long amount, WalletBizType bizType, String bizNo,
+                              WalletSource source, String proofImages, Long operatorId, String remark,
+                              boolean activity) {
         requirePositive(amount);
         Wallet wallet = lockWallet(storeId);
         if (duplicated(storeId, bizType, bizNo)) {
-            return wallet.getDepositBalance();
+            return balanceAfterOf(wallet, activity);
         }
-        long balanceAfter = wallet.getDepositBalance() + amount;
-        updateWallet(wallet, balanceAfter, wallet.getCommissionBalance(), wallet.getFrozenAmount());
-        insertLog(storeId, WalletAccount.DEPOSIT, bizType, WalletDirection.IN, amount, balanceAfter,
-                bizNo, source, proofImages, operatorId, remark);
-        return balanceAfter;
+        long normal = wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance();
+        long act = wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance();
+        if (activity) {
+            act += amount;
+        } else {
+            normal += amount;
+        }
+        updateWallet(wallet, normal, act, wallet.getCommissionBalance(), wallet.getFrozenAmount());
+        insertLog(storeId, WalletAccount.DEPOSIT, bizType, WalletDirection.IN, amount,
+                balanceAfterOf(normal, act, activity), bizNo, source, proofImages, operatorId, remark,
+                activity ? 1 : 0);
+        return balanceAfterOf(normal, act, activity);
+    }
+
+    private long balanceAfterOf(Wallet wallet, boolean activity) {
+        return activity
+                ? (wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance())
+                : (wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance());
+    }
+
+    private long balanceAfterOf(long normal, long activity, boolean act) {
+        return act ? activity : normal;
+    }
+
+    /**
+     * 预存总余额 = 常规 + 活动。
+     */
+    public long totalDeposit(Wallet wallet) {
+        long normal = wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance();
+        long act = wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance();
+        return normal + act;
+    }
+
+    /**
+     * 下单扣预存：优先扣活动余额，不足部分扣常规余额。返回各账户实际扣减明细。
+     */
+    @Transactional
+    public DepositDeduct deductDepositForOrderCombined(Long storeId, long amount, String orderNo) {
+        requirePositive(amount);
+        Wallet wallet = lockWallet(storeId);
+        long normal = wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance();
+        long act = wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance();
+        long fromActivity = Math.min(amount, act);
+        long fromNormal = Math.min(amount - fromActivity, normal);
+        long deducted = fromActivity + fromNormal;
+        if (deducted <= 0) {
+            return new DepositDeduct(0L, 0L, 0L);
+        }
+        // 幂等：已扣过直接返回
+        if (duplicated(storeId, WalletBizType.ORDER_BALANCE, orderNo)) {
+            return new DepositDeduct(0L, 0L, 0L);
+        }
+        long newAct = act - fromActivity;
+        long newNormal = normal - fromNormal;
+        updateWallet(wallet, newNormal, newAct, wallet.getCommissionBalance(), wallet.getFrozenAmount());
+        if (fromActivity > 0) {
+            insertLog(storeId, WalletAccount.DEPOSIT, WalletBizType.ORDER_BALANCE, WalletDirection.OUT,
+                    fromActivity, newAct, orderNo, WalletSource.ONLINE, null, 0L, "订单活动余额抵扣", 1);
+        }
+        if (fromNormal > 0) {
+            insertLog(storeId, WalletAccount.DEPOSIT, WalletBizType.ORDER_BALANCE, WalletDirection.OUT,
+                    fromNormal, newNormal, orderNo, WalletSource.ONLINE, null, 0L, "订单常规余额抵扣", 0);
+        }
+        return new DepositDeduct(fromActivity, fromNormal, deducted);
+    }
+
+    /**
+     * 订单退款：按原扣减明细分别退回。
+     */
+    @Transactional
+    public void refundDepositForOrderCombined(Long storeId, long fromActivity, long fromNormal, String orderNo) {
+        if (fromActivity <= 0 && fromNormal <= 0) {
+            return;
+        }
+        Wallet wallet = lockWallet(storeId);
+        if (duplicated(storeId, WalletBizType.ORDER_REFUND, orderNo)) {
+            return;
+        }
+        long normal = (wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance()) + fromNormal;
+        long act = (wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance()) + fromActivity;
+        updateWallet(wallet, normal, act, wallet.getCommissionBalance(), wallet.getFrozenAmount());
+        if (fromActivity > 0) {
+            insertLog(storeId, WalletAccount.DEPOSIT, WalletBizType.ORDER_REFUND, WalletDirection.IN,
+                    fromActivity, act, orderNo, WalletSource.ONLINE, null, 0L, "订单取消退回活动余额", 1);
+        }
+        if (fromNormal > 0) {
+            insertLog(storeId, WalletAccount.DEPOSIT, WalletBizType.ORDER_REFUND, WalletDirection.IN,
+                    fromNormal, normal, orderNo, WalletSource.ONLINE, null, 0L, "订单取消退回常规余额", 0);
+        }
+    }
+
+    public record DepositDeduct(long fromActivity, long fromNormal, long total) {
     }
 
     /**
@@ -227,10 +324,17 @@ public class WalletService {
     }
 
     private void updateWallet(Wallet wallet, long depositBalance, long commissionBalance, long frozenAmount) {
+        updateWallet(wallet, depositBalance, wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance(),
+                commissionBalance, frozenAmount);
+    }
+
+    private void updateWallet(Wallet wallet, long depositBalance, long activityBalance,
+                              long commissionBalance, long frozenAmount) {
         LambdaUpdateWrapper<Wallet> update = Wrappers.<Wallet>lambdaUpdate()
                 .eq(Wallet::getStoreId, wallet.getStoreId())
                 .eq(Wallet::getVersion, wallet.getVersion())
                 .set(Wallet::getDepositBalance, depositBalance)
+                .set(Wallet::getActivityBalance, activityBalance)
                 .set(Wallet::getCommissionBalance, commissionBalance)
                 .set(Wallet::getFrozenAmount, frozenAmount)
                 .setSql("version = version + 1");
@@ -242,9 +346,17 @@ public class WalletService {
     private void insertLog(Long storeId, WalletAccount account, WalletBizType bizType, WalletDirection direction,
                            long amount, long balanceAfter, String bizNo, WalletSource source,
                            String proofImages, Long operatorId, String remark) {
+        insertLog(storeId, account, bizType, direction, amount, balanceAfter, bizNo, source,
+                proofImages, operatorId, remark, 0);
+    }
+
+    private void insertLog(Long storeId, WalletAccount account, WalletBizType bizType, WalletDirection direction,
+                           long amount, long balanceAfter, String bizNo, WalletSource source,
+                           String proofImages, Long operatorId, String remark, int balanceType) {
         WalletLog log = new WalletLog();
         log.setStoreId(storeId);
         log.setAccount(account.getCode());
+        log.setBalanceType(balanceType);
         log.setBizType(bizType.name());
         log.setDirection(direction.getCode());
         log.setAmount(amount);
@@ -281,7 +393,8 @@ public class WalletService {
     private WalletVO toVO(Wallet wallet) {
         return new WalletVO(
                 wallet.getStoreId(),
-                wallet.getDepositBalance(),
+                wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance(),
+                wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance(),
                 wallet.getCommissionBalance(),
                 wallet.getFrozenAmount(),
                 wallet.getCommissionBalance() - wallet.getFrozenAmount());
@@ -291,6 +404,7 @@ public class WalletService {
         return new WalletLogVO(
                 log.getId(),
                 log.getAccount(),
+                log.getBalanceType() == null ? 0 : log.getBalanceType(),
                 log.getBizType(),
                 log.getDirection(),
                 log.getAmount(),
