@@ -125,14 +125,15 @@ onMounted(async () => {
   <div class="page">
     <div class="page-header">
       <h2 class="page-title">订货会活动</h2>
-      <el-button type="primary" @click="openCreate">新建活动</el-button>
+      <el-button v-if="!list.length" type="primary" @click="openCreate">新建活动</el-button>
+      <el-button v-else type="primary" @click="openEdit(list[0])">编辑活动</el-button>
     </div>
 
     <el-alert
       type="info"
       :closable="false"
       show-icon
-      title="同一时间只能启用一个活动。活动期内预存按档位生成买赠额度，额度永久有效，取消订单可退回，预存退款只作废未使用部分。配置前请先在档位设置中开启对应档位的买赠权益。"
+      title="系统只有这一个订货会活动，需要调整就点「编辑活动」直接改。活动期内预存会生成买赠额度并计入活动余额，活动外预存计入常规余额。额度永久有效，取消订单可退回。"
       class="mb16"
     />
 

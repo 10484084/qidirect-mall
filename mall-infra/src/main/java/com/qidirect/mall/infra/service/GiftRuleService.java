@@ -63,7 +63,7 @@ public class GiftRuleService {
         GiftRule rule = requireRule(id);
         if (enabled) {
             assertNotFuture(rule.getStartTime());
-            disableOthers(rule.getProductId(), rule.getLevelId(), rule.getId());
+            disableOthers(rule.getProductId(), null, rule.getId());
             rule.setEnabled(1);
         } else {
             rule.setEnabled(0);
@@ -174,7 +174,6 @@ public class GiftRuleService {
         GiftRule rule = id == null ? new GiftRule() : requireRule(id);
         // 买赠已改为全局配置，所有规则统一记为 level_id=0
         rule.setProductId(product.getId());
-        rule.setLevelId(0L);
         rule.setThresholdSkuId(thresholdSkuId);
         rule.setGiftSkuId(request.giftSkuId());
         rule.setThresholdQty(request.thresholdQty());
@@ -203,7 +202,6 @@ public class GiftRuleService {
     private void disableOthers(Long productId, Long levelId, Long excludeId) {
         giftRuleMapper.update(null, Wrappers.<GiftRule>lambdaUpdate()
                 .eq(GiftRule::getProductId, productId)
-                .eq(GiftRule::getLevelId, levelId == null ? 0L : levelId)
                 .eq(GiftRule::getEnabled, 1)
                 .ne(excludeId != null, GiftRule::getId, excludeId)
                 .set(GiftRule::getEnabled, 0));
@@ -219,7 +217,6 @@ public class GiftRuleService {
         return giftRuleMapper.selectList(Wrappers.<GiftRule>lambdaQuery()
                         .eq(GiftRule::getProductId, productId)
                         .eq(GiftRule::getEnabled, 1)
-                        .eq(GiftRule::getLevelId, 0L)
                         .orderByAsc(GiftRule::getThresholdQty))
                 .stream()
                 .filter(rule -> rule.getStartTime() == null || !now.isBefore(rule.getStartTime()))
@@ -251,10 +248,7 @@ public class GiftRuleService {
         ProductSku giftSku = productSkuMapper.selectById(rule.getGiftSkuId());
         ProductSku thresholdSku = rule.getThresholdSkuId() == null || rule.getThresholdSkuId() == 0
                 ? null : productSkuMapper.selectById(rule.getThresholdSkuId());
-        Long lvId = rule.getLevelId() == null ? 0L : rule.getLevelId();
-        StoreLevel lv = lvId > 0 ? storeLevelMapper.selectById(lvId) : null;
-        return new GiftRuleVO(rule.getId(), rule.getProductId(), lvId,
-                lv == null ? "通用" : lv.getName(),
+        return new GiftRuleVO(rule.getId(), rule.getProductId(), 0L, "全部门店",
                 rule.getThresholdSkuId() == null ? 0L : rule.getThresholdSkuId(),
                 thresholdSku == null ? StrUtil.EMPTY : thresholdSku.getSpecName(),
                 rule.getGiftSkuId(),

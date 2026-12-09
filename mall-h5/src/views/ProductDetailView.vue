@@ -17,7 +17,7 @@
             {{ fenToYuan(selectedSku.price) }}
           </span>
           <span v-else class="muted">当前档位该规格不可购买</span>
-          <van-tag v-if="product.v3GiftEnabled === 1" type="warning">V3 买赠</van-tag>
+          <van-tag v-if="product.v3GiftEnabled === 1" type="warning">买赠</van-tag>
         </div>
         <div class="name">{{ product.name }}</div>
         <div class="muted small" v-if="product.description">{{ product.description }}</div>
@@ -44,14 +44,15 @@
         </div>
 
         <div v-if="gifts.length" class="gift-box">
-          <div class="gift-title">买赠预览（仅最高档位参与）</div>
+          <div class="gift-title">买赠规则</div>
           <div v-for="(gift, index) in gifts" :key="index" class="gift-line">
             {{ gift.specName }} × {{ gift.qty }} 瓶
             <span class="tag-gift">赠品</span>
           </div>
         </div>
         <div v-else-if="product.v3GiftEnabled === 1 && product.giftRule" class="muted small mt-8">
-          买赠规则：买 {{ product.giftRule.thresholdQty }} {{ product.giftRule.thresholdSkuName || '瓶' }} 送 {{ product.giftRule.giftQty }} {{ product.giftRule.giftSkuName || '瓶' }}
+          买 {{ product.giftRule.thresholdQty }} {{ product.giftRule.thresholdSkuName || '瓶' }} 送 {{ product.giftRule.giftQty }} {{ product.giftRule.giftSkuName || '瓶' }}
+          <span class="muted">（需用活动余额全额支付）</span>
         </div>
       </div>
 

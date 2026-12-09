@@ -117,7 +117,7 @@ onMounted(load);
       type="info"
       :closable="false"
       show-icon
-      title="长期提成与团队奖励仅最高档位可开启；买赠权益各档位均可开启，具体规则在商品档案里按档位配置。"
+      title="长期提成与团队奖励仅最高档位可开启。买赠规则在商品档案里配置，所有档位共用同一套，此处开关只决定本档位门店能否参与买赠。"
     />
 
     <el-card shadow="never">
@@ -215,7 +215,7 @@ onMounted(load);
         <el-form-item label="买赠权益">
           <el-switch v-model="form.hasGift" :active-value="1" :inactive-value="0" />
           <span style="margin-left: 8px; color: #909399; font-size: 12px">
-            实际买赠以订货会活动的档位配置和活动额度为准
+            赠品内容在商品档案里配置，各档位通用；关闭后本档位门店下单不送赠品
           </span>
         </el-form-item>
       </el-form>

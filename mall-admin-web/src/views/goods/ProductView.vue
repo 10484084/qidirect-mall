@@ -504,7 +504,7 @@ onMounted(async () => {
         <el-table-column label="标记" width="160">
           <template #default="{ row }">
             <el-tag v-if="row.recommend" type="warning" size="small">推荐</el-tag>
-            <el-tag v-if="row.v3GiftEnabled" type="success" size="small">最高档买赠</el-tag>
+            <el-tag v-if="row.v3GiftEnabled" type="success" size="small">有买赠</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110" align="center" header-align="center">
@@ -571,7 +571,7 @@ onMounted(async () => {
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="是否参与买赠" label-width="130px">
+            <el-form-item label="开启买赠" label-width="130px">
               <el-switch v-model="form.v3GiftEnabled" :active-value="1" :inactive-value="0" />
             </el-form-item>
           </el-col>
@@ -596,7 +596,11 @@ onMounted(async () => {
             <el-button link type="danger" @click="removeGiftRule(idx)">删除</el-button>
           </div>
           <div v-if="!giftRules.length" class="gift-box__empty">尚未添加规则，点击右上角「+ 新增规则」</div>
-          <p class="gift-box__tip">买赠规则为全局配置，所有档位共用同一套规则。配多条时按已达成的最高门槛执行。买赠仅对使用预存余额支付的订单生效，余额为 0 全额在线支付不参与。</p>
+          <p class="gift-box__tip">
+            <b>买赠规则属于商品本身，所有门店一视同仁。</b><br />
+            门店用活动余额全额付清才送赠品；如果动用到常规余额或在线支付，本单不送。<br />
+            同一商品可配多条门槛，按已达成的最高门槛执行。
+          </p>
         </el-card>
 
         <div class="media-row">
@@ -777,7 +781,7 @@ onMounted(async () => {
           <el-descriptions-item label="名称">{{ detailRow.name }}</el-descriptions-item>
           <el-descriptions-item label="状态">{{ detailRow.status === 1 ? '上架' : '下架' }}</el-descriptions-item>
           <el-descriptions-item label="推荐">{{ detailRow.recommend ? '是' : '否' }}</el-descriptions-item>
-          <el-descriptions-item label="最高档买赠">{{ detailRow.v3GiftEnabled ? '开启' : '关闭' }}</el-descriptions-item>
+          <el-descriptions-item label="买赠">{{ detailRow.v3GiftEnabled ? '已开启' : '未开启' }}</el-descriptions-item>
           <el-descriptions-item label="描述" :span="2">{{ detailRow.description || '-' }}</el-descriptions-item>
         </el-descriptions>
         <el-table :data="detailRow.skus || []" border size="small" class="mt16 center-table">

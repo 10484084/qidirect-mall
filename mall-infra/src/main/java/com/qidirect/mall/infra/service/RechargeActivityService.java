@@ -58,6 +58,11 @@ public class RechargeActivityService {
 
     @Transactional
     public RechargeActivityVO create(RechargeActivitySaveRequest request) {
+        // 全局只有一个订货会活动：已存在时直接拒绝，引导用户去编辑
+        if (rechargeActivityMapper.selectCount(null) > 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
+                    "订货会活动已存在，请直接编辑现有活动，无需新建");
+        }
         return save(null, request);
     }
 
@@ -70,10 +75,7 @@ public class RechargeActivityService {
     public RechargeActivityVO setStatus(Long id, boolean enabled) {
         RechargeActivity activity = requireActivity(id);
         if (enabled) {
-            assertNoOtherActive(id);
-            // 启用前必须校验时间段，避免与已启用活动重叠
             validateTimes(activity.getStartTime(), activity.getEndTime());
-            validateNoOverlap(id, activity.getStartTime(), activity.getEndTime());
             activity.setStatus(1);
         } else {
             activity.setStatus(0);
@@ -92,10 +94,8 @@ public class RechargeActivityService {
         if (status != 0 && status != 1) {
             throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "活动状态不正确");
         }
-        // 只有启用中的活动才占用时间段：停用活动可预排，启用时再校验重叠
         if (status == 1) {
-            assertNoOtherActive(id);
-            validateNoOverlap(id, request.startTime(), request.endTime());
+            validateTimes(request.startTime(), request.endTime());
         }
         RechargeActivity activity = id == null ? new RechargeActivity() : requireActivity(id);
         activity.setTitle(request.title().trim());
@@ -152,35 +152,7 @@ public class RechargeActivityService {
     /**
      * 活动时间段不允许重叠，避免同一笔预存命中多个活动。
      */
-    private void validateNoOverlap(Long excludeId, LocalDateTime startTime, LocalDateTime endTime) {
-        if (startTime == null || endTime == null) {
-            return;
-        }
-        // 只和「已启用」的活动比较：停用活动不占用时间段，可以提前排期
-        List<RechargeActivity> conflicts = rechargeActivityMapper.selectList(
-                Wrappers.<RechargeActivity>lambdaQuery()
-                        .ne(excludeId != null, RechargeActivity::getId, excludeId)
-                        .eq(RechargeActivity::getStatus, 1)
-                        .isNotNull(RechargeActivity::getStartTime)
-                        .isNotNull(RechargeActivity::getEndTime)
-                        .lt(RechargeActivity::getStartTime, endTime)
-                        .gt(RechargeActivity::getEndTime, startTime)
-                        .last("limit 1"));
-        if (!conflicts.isEmpty()) {
-            RechargeActivity conflict = conflicts.get(0);
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
-                    "活动时间段与已启用活动「" + conflict.getTitle() + "」重叠，请调整时间或先停用该活动");
-        }
-    }
 
-    private void assertNoOtherActive(Long excludeId) {
-        Long count = rechargeActivityMapper.selectCount(Wrappers.<RechargeActivity>lambdaQuery()
-                .eq(RechargeActivity::getStatus, 1)
-                .ne(excludeId != null, RechargeActivity::getId, excludeId));
-        if (count != null && count > 0) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "已有启用的订货会活动，请先停用");
-        }
-    }
 
     private RechargeActivity requireActivity(Long id) {
         RechargeActivity activity = rechargeActivityMapper.selectById(id);

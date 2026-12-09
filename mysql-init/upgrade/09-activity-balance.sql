@@ -64,6 +64,41 @@ JOIN (
    AND d.keep_id <> g.id
 SET g.enabled = 0;
 
+
+-- ---------- 6. 买赠规则去掉档位维度 ----------
+-- 买赠规则属于商品本身，所有档位共用同一套，level_id 字段不再需要。
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gift_rule' AND COLUMN_NAME = 'level_id');
+SET @sql := IF(@col > 0,
+  'ALTER TABLE `gift_rule` DROP COLUMN `level_id`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------- 7. 订货会活动改为全局单例 ----------
+-- 只保留 id 最大的一条活动及其档位配置，其余历史活动清理。
+DELETE FROM `recharge_activity_tier`
+WHERE `activity_id` NOT IN (SELECT id FROM (SELECT MAX(id) AS id FROM `recharge_activity`) t);
+
+DELETE FROM `recharge_activity`
+WHERE `id` NOT IN (SELECT id FROM (SELECT MAX(id) AS id FROM `recharge_activity`) t);
+
+UPDATE `recharge_activity` SET `status` = 1;
+
+-- 去掉旧版「唯一启用」占位索引，单活动下不再需要
+SET @idx := (SELECT COUNT(*) FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recharge_activity' AND INDEX_NAME = 'uk_active');
+SET @sql := IF(@idx > 0,
+  'ALTER TABLE `recharge_activity` DROP INDEX `uk_active`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recharge_activity' AND COLUMN_NAME = 'active_mark');
+SET @sql := IF(@col > 0,
+  'ALTER TABLE `recharge_activity` DROP COLUMN `active_mark`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 -- ============================================================
 -- 执行后校验
 -- ============================================================
