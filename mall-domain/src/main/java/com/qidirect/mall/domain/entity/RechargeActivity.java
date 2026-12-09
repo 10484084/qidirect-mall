@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 
 /**
  * 预存活动。限次只统计该活动下已支付的预存单，补差单不计次。
+ * 活动门槛为单一金额：预存达到 minAmount 即计入活动余额，不再按档位区分。
  */
 @Data
 @TableName("recharge_activity")
@@ -23,6 +24,9 @@ public class RechargeActivity {
 
     /** 0 表示不限次 */
     private Integer limitPerStore;
+
+    /** 活动门槛（分）：预存金额达到该值才计入活动余额，0 表示不设门槛 */
+    private Long minAmount;
 
     private LocalDateTime startTime;
 

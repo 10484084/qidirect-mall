@@ -26,8 +26,8 @@
         </div>
         <div class="divider" />
         <div class="wallet-item">
-          <div class="wallet-value">{{ fenToYuan(wallet.availableCommission) }}</div>
-          <div class="wallet-label">可提佣金</div>
+          <div class="wallet-value">{{ fenToYuan(wallet.activityBalance) }}</div>
+          <div class="wallet-label">活动余额</div>
         </div>
       </div>
     </div>

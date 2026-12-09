@@ -4,13 +4,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.qidirect.mall.common.exception.BizException;
 import com.qidirect.mall.common.exception.ErrorCode;
 import com.qidirect.mall.domain.dto.admin.LevelSaveRequest;
-import com.qidirect.mall.domain.entity.RechargeActivityTier;
 import com.qidirect.mall.domain.entity.RechargeOrder;
 import com.qidirect.mall.domain.entity.SkuLevelPrice;
 import com.qidirect.mall.domain.entity.Store;
 import com.qidirect.mall.domain.entity.StoreLevel;
 import com.qidirect.mall.domain.vo.StoreLevelVO;
-import com.qidirect.mall.infra.mapper.RechargeActivityTierMapper;
 import com.qidirect.mall.infra.mapper.RechargeOrderMapper;
 import com.qidirect.mall.infra.mapper.SkuLevelPriceMapper;
 import com.qidirect.mall.infra.mapper.StoreLevelMapper;
@@ -37,7 +35,6 @@ public class StoreLevelService {
     private final StoreLevelMapper storeLevelMapper;
     private final StoreMapper storeMapper;
     private final RechargeOrderMapper rechargeOrderMapper;
-    private final RechargeActivityTierMapper rechargeActivityTierMapper;
     private final SkuLevelPriceMapper skuLevelPriceMapper;
 
     public List<StoreLevelVO> list() {
@@ -128,8 +125,6 @@ public class StoreLevelService {
             throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
                     "该档位已产生 " + orders + " 笔储值订单，不能删除，请改为冻结");
         }
-        rechargeActivityTierMapper.delete(Wrappers.<RechargeActivityTier>lambdaQuery()
-                .eq(RechargeActivityTier::getLevelId, id));
         skuLevelPriceMapper.delete(Wrappers.<SkuLevelPrice>lambdaQuery()
                 .eq(SkuLevelPrice::getLevelId, id));
         storeLevelMapper.deleteById(id);

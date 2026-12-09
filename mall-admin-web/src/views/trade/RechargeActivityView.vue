@@ -1,10 +1,9 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { levelApi, rechargeActivityApi } from '../../api';
+import { rechargeActivityApi } from '../../api';
 import { fen2yuan, yuan2fen } from '../../utils/format';
 
-const levels = ref([]);
 const list = ref([]);
 const loading = ref(false);
 const dialogVisible = ref(false);
@@ -14,7 +13,7 @@ const form = reactive({
   title: '',
   timeRange: [],
   status: 0,
-  tiers: []
+  minAmountYuan: ''
 });
 
 async function load() {
@@ -31,7 +30,7 @@ function openCreate() {
   form.title = '';
   form.timeRange = [];
   form.status = 0;
-  form.tiers = levels.value.map((l) => ({ levelId: l.id, requiredYuan: fen2yuan(l.fee) }));
+  form.minAmountYuan = '';
   dialogVisible.value = true;
 }
 
@@ -47,19 +46,8 @@ function openEdit(row) {
     ? [toPickerTime(row.startTime), toPickerTime(row.endTime)]
     : [];
   form.status = row.status;
-  form.tiers = (row.tiers || []).map((t) => ({
-    levelId: t.levelId,
-    requiredYuan: fen2yuan(t.requiredAmount || t.levelFee || 0)
-  }));
+  form.minAmountYuan = row.minAmount ? fen2yuan(row.minAmount) : '';
   dialogVisible.value = true;
-}
-
-function addTier() {
-  form.tiers.push({ levelId: null, requiredYuan: '' });
-}
-
-function removeTier(index) {
-  form.tiers.splice(index, 1);
 }
 
 async function submit() {
@@ -74,17 +62,10 @@ async function submit() {
     startTime: form.timeRange[0],
     endTime: form.timeRange[1],
     status: form.status,
-    tiers: form.tiers
-      .filter((t) => t.levelId)
-      .map((t) => ({
-        levelId: t.levelId,
-        requiredAmount: t.requiredYuan === '' || t.requiredYuan === null ? 0 : yuan2fen(t.requiredYuan)
-      }))
+    minAmount: form.minAmountYuan === '' || form.minAmountYuan === null
+      ? 0
+      : yuan2fen(form.minAmountYuan)
   };
-  if (!payload.tiers.length) {
-    ElMessage.warning('请至少配置一个档位');
-    return;
-  }
   if (editingId.value) {
     await rechargeActivityApi.update(editingId.value, payload);
   } else {
@@ -109,14 +90,11 @@ async function toggleStatus(row) {
   await load();
 }
 
-function tierSummary(row) {
-  return (row.tiers || [])
-    .map((t) => `${t.levelName || t.levelId}${t.requiredAmount ? `满${fen2yuan(t.requiredAmount)}` : ''}`)
-    .join('、');
+function thresholdText(row) {
+  return row.minAmount ? `满 ${fen2yuan(row.minAmount)} 元` : '不设门槛';
 }
 
 onMounted(async () => {
-  levels.value = (await levelApi.list()) || [];
   await load();
 });
 </script>
@@ -148,7 +126,7 @@ function phaseMeta(phase) {
       class="mb16"
     />
 
-    <el-table v-loading="loading" :data="list" border>
+    <el-table v-loading="loading" :data="list" border style="width: 100%">
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="title" label="活动名称" min-width="160" />
       <el-table-column label="活动时间" min-width="220">
@@ -156,8 +134,8 @@ function phaseMeta(phase) {
           {{ row.startTime || '-' }} ~ {{ row.endTime || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="档位门槛" min-width="220">
-        <template #default="{ row }">{{ tierSummary(row) || '-' }}</template>
+      <el-table-column label="活动门槛" min-width="180">
+        <template #default="{ row }">{{ thresholdText(row) }}</template>
       </el-table-column>
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
@@ -193,18 +171,12 @@ function phaseMeta(phase) {
         <el-form-item label="状态">
           <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" />
         </el-form-item>
-        <el-form-item label="档位门槛">
-          <div class="tier-list">
-            <div v-for="(tier, index) in form.tiers" :key="index" class="tier-row">
-              <el-select v-model="tier.levelId" placeholder="选择档位" style="width: 220px">
-                <el-option v-for="l in levels" :key="l.id" :label="l.name" :value="l.id" />
-              </el-select>
-              <el-input v-model="tier.requiredYuan" placeholder="门槛金额（元），0=按档位费" style="width: 260px">
-                <template #append>元</template>
-              </el-input>
-              <el-button link type="danger" @click="removeTier(index)">删除</el-button>
-            </div>
-            <el-button link type="primary" @click="addTier">+ 添加档位</el-button>
+        <el-form-item label="活动门槛">
+          <el-input v-model="form.minAmountYuan" placeholder="留空或填 0 表示不设门槛" style="width: 260px">
+            <template #append>元</template>
+          </el-input>
+          <div class="form-tip">
+            活动期内预存金额达到该门槛才计入活动余额（享买赠），低于门槛计入常规余额。全门店统一，不再按档位区分。
           </div>
         </el-form-item>
       </el-form>
@@ -228,13 +200,10 @@ function phaseMeta(phase) {
   margin-bottom: 16px;
 }
 
-.tier-list {
-  width: 100%;
-}
-
-.tier-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
+.form-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #909aab;
 }
 </style>

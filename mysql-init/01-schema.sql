@@ -209,6 +209,7 @@ CREATE TABLE IF NOT EXISTS `recharge_activity` (
   `id`              BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
   `title`           VARCHAR(64) NOT NULL,
   `limit_per_store` INT NOT NULL DEFAULT 0,
+  `min_amount`      BIGINT NOT NULL DEFAULT 0 COMMENT '活动门槛（分），预存达该值才计入活动余额，0=不设门槛',
   `start_time`      DATETIME NULL,
   `end_time`        DATETIME NULL,
   `status`          TINYINT NOT NULL DEFAULT 1,
@@ -216,13 +217,6 @@ CREATE TABLE IF NOT EXISTS `recharge_activity` (
   `active_mark`     TINYINT GENERATED ALWAYS AS (IF(`status` = 1, 1, NULL)) STORED COMMENT '仅启用活动占位',
   UNIQUE KEY `uk_active` (`active_mark`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '预存活动';
-
-CREATE TABLE IF NOT EXISTS `recharge_activity_tier` (
-  `id`              BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  `activity_id`     BIGINT UNSIGNED NOT NULL,
-  `level_id`        BIGINT UNSIGNED NOT NULL,
-  `required_amount` BIGINT NOT NULL DEFAULT 0 COMMENT '活动预存门槛，0=按档位费'
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '活动档位';
 
 CREATE TABLE IF NOT EXISTS `recharge_order` (
   `id`          BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,

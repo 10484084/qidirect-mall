@@ -6,11 +6,9 @@ import com.qidirect.mall.common.exception.BizException;
 import com.qidirect.mall.common.exception.ErrorCode;
 import com.qidirect.mall.domain.dto.admin.RechargeActivitySaveRequest;
 import com.qidirect.mall.domain.entity.RechargeActivity;
-import com.qidirect.mall.domain.entity.RechargeActivityTier;
 import com.qidirect.mall.domain.entity.StoreLevel;
 import com.qidirect.mall.domain.vo.RechargeActivityVO;
 import com.qidirect.mall.infra.mapper.RechargeActivityMapper;
-import com.qidirect.mall.infra.mapper.RechargeActivityTierMapper;
 import com.qidirect.mall.infra.mapper.StoreLevelMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -28,7 +26,6 @@ import java.util.List;
 public class RechargeActivityService {
 
     private final RechargeActivityMapper rechargeActivityMapper;
-    private final RechargeActivityTierMapper rechargeActivityTierMapper;
     private final StoreLevelMapper storeLevelMapper;
 
     public List<RechargeActivityVO> list() {
@@ -104,6 +101,8 @@ public class RechargeActivityService {
         }
         RechargeActivity activity = id == null ? new RechargeActivity() : requireActivity(id);
         activity.setTitle(request.title().trim());
+        activity.setMinAmount(request.minAmount() == null || request.minAmount() < 0
+                ? 0L : request.minAmount());
         activity.setStartTime(request.startTime());
         activity.setEndTime(request.endTime());
         activity.setStatus(status);
@@ -117,31 +116,6 @@ public class RechargeActivityService {
             throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "已有启用的订货会活动，请先停用");
         }
 
-        rechargeActivityTierMapper.delete(Wrappers.<RechargeActivityTier>lambdaQuery()
-                .eq(RechargeActivityTier::getActivityId, activity.getId()));
-        if (request.tiers() != null) {
-            java.util.Set<Long> seenLevels = new java.util.HashSet<>();
-            for (RechargeActivitySaveRequest.Tier tier : request.tiers()) {
-                if (!seenLevels.add(tier.levelId())) {
-                    throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
-                            "同一档位不能重复配置");
-                }
-                StoreLevel level = storeLevelMapper.selectById(tier.levelId());
-                if (level == null) {
-                    throw new BizException(ErrorCode.NOT_FOUND.getCode(), "档位不存在：" + tier.levelId());
-                }
-                if (level.getHasGift() == null || level.getHasGift() != 1) {
-                    throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
-                            "档位「" + level.getName() + "」未开启买赠权益，请先在档位设置中开启");
-                }
-                RechargeActivityTier entity = new RechargeActivityTier();
-                entity.setActivityId(activity.getId());
-                entity.setLevelId(tier.levelId());
-                entity.setRequiredAmount(tier.requiredAmount() == null || tier.requiredAmount() < 0
-                        ? 0L : tier.requiredAmount());
-                rechargeActivityTierMapper.insert(entity);
-            }
-        }
         return toVO(requireActivity(activity.getId()));
     }
 
@@ -168,20 +142,10 @@ public class RechargeActivityService {
     }
 
     private RechargeActivityVO toVO(RechargeActivity activity) {
-        List<RechargeActivityVO.TierVO> tiers = rechargeActivityTierMapper.selectList(
-                        Wrappers.<RechargeActivityTier>lambdaQuery()
-                                .eq(RechargeActivityTier::getActivityId, activity.getId())
-                                .orderByAsc(RechargeActivityTier::getLevelId))
-                .stream().map(tier -> {
-                    StoreLevel level = storeLevelMapper.selectById(tier.getLevelId());
-                    return new RechargeActivityVO.TierVO(tier.getLevelId(),
-                            level == null ? StrUtil.EMPTY : level.getName(),
-                            level == null ? 0L : level.getFee(),
-                            tier.getRequiredAmount() == null ? 0L : tier.getRequiredAmount());
-                }).toList();
         return new RechargeActivityVO(activity.getId(), activity.getTitle(),
+                activity.getMinAmount() == null ? 0L : activity.getMinAmount(),
                 activity.getStartTime(), activity.getEndTime(), activity.getStatus(),
-                phaseOf(activity), activity.getCreatedAt(), tiers);
+                phaseOf(activity), activity.getCreatedAt());
     }
 
     /**

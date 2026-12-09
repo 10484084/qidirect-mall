@@ -18,7 +18,6 @@ import com.qidirect.mall.domain.entity.Agreement;
 import com.qidirect.mall.domain.entity.JoinOrder;
 import com.qidirect.mall.domain.entity.Payment;
 import com.qidirect.mall.domain.entity.RechargeActivity;
-import com.qidirect.mall.domain.entity.RechargeActivityTier;
 import com.qidirect.mall.domain.entity.RechargeOrder;
 import com.qidirect.mall.domain.entity.Store;
 import com.qidirect.mall.domain.entity.StoreEvent;
@@ -31,7 +30,6 @@ import com.qidirect.mall.infra.mapper.AgreementMapper;
 import com.qidirect.mall.infra.mapper.JoinOrderMapper;
 import com.qidirect.mall.infra.mapper.PaymentMapper;
 import com.qidirect.mall.infra.mapper.RechargeActivityMapper;
-import com.qidirect.mall.infra.mapper.RechargeActivityTierMapper;
 import com.qidirect.mall.infra.mapper.RechargeOrderMapper;
 import com.qidirect.mall.infra.mapper.StoreEventMapper;
 import com.qidirect.mall.infra.mapper.StoreLevelLogMapper;
@@ -85,7 +83,6 @@ public class PurchaseService {
     private final StoreEventMapper storeEventMapper;
     private final AgreementMapper agreementMapper;
     private final RechargeActivityMapper rechargeActivityMapper;
-    private final RechargeActivityTierMapper rechargeActivityTierMapper;
     private final StoreLevelService storeLevelService;
     private final AgreementService agreementService;
     private final StoreGuard storeGuard;
@@ -417,12 +414,6 @@ public class PurchaseService {
         if (activity.getEndTime() != null && now.isAfter(activity.getEndTime())) {
             throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "预存活动已结束");
         }
-        Long tierCount = rechargeActivityTierMapper.selectCount(Wrappers.<RechargeActivityTier>lambdaQuery()
-                .eq(RechargeActivityTier::getActivityId, activityId)
-                .eq(RechargeActivityTier::getLevelId, level.getId()));
-        if (tierCount == null || tierCount == 0) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "该活动不适用所选档位");
-        }
         if (activity.getLimitPerStore() != null && activity.getLimitPerStore() > 0) {
             Long used = rechargeOrderMapper.selectCount(Wrappers.<RechargeOrder>lambdaQuery()
                     .eq(RechargeOrder::getStoreId, store.getId())
@@ -667,28 +658,11 @@ public class PurchaseService {
         if (activity == null) {
             return "当前不在订货会活动期内，本次预存计入常规余额，不享买赠";
         }
-        long required = activityThreshold(activity.getId());
+        long required = activity.getMinAmount() == null ? 0L : activity.getMinAmount();
         if (required > 0 && (order.getAmount() == null || order.getAmount() < required)) {
             return "预存金额未达到活动门槛（需 " + (required / 100) + " 元），本次预存计入常规余额，不享买赠";
         }
         return null;
-    }
-
-    /**
-     * 活动门槛：取活动配置的最低 requiredAmount 作为统一门槛。
-     *
-     * 不能用「按金额匹配出的档位费」作门槛——金额决定匹配档位、档位又决定门槛，
-     * 会导致金额永远等于所处的档位费、门槛判断形同虚设。
-     * 活动未配置任何门槛时不设门槛（返回 0）。
-     */
-    private long activityThreshold(Long activityId) {
-        RechargeActivityTier lowest = rechargeActivityTierMapper.selectOne(
-                Wrappers.<RechargeActivityTier>lambdaQuery()
-                        .eq(RechargeActivityTier::getActivityId, activityId)
-                        .gt(RechargeActivityTier::getRequiredAmount, 0)
-                        .orderByAsc(RechargeActivityTier::getRequiredAmount)
-                        .last("limit 1"));
-        return lowest == null || lowest.getRequiredAmount() == null ? 0L : lowest.getRequiredAmount();
     }
 
     /**
