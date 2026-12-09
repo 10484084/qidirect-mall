@@ -349,24 +349,18 @@ public class PurchaseService {
     }
 
     /**
-     * 普通预存按金额自动匹配最高达标档位：存 4 万匹配 3 万档，存 10 万匹配最高档。
+     * 普通预存按金额匹配最高达标档位：存 4 万匹配 3 万档，存 8 万匹配 5 万档。
+     *
+     * 匹配到的档位只决定「买赠规则归属」与「额度记账档位」，不影响门店自身档位，
+     * 也不影响预存金额：存 4 万额度就是 4 万，只是按旗舰店（3 万档）的买赠规则发放。
      */
     private StoreLevel matchLevelByAmount(long amount, Long currentLevelId) {
-        // 先按金额找出最高达标档位
         StoreLevel byAmount = null;
         for (var vo : storeLevelService.listEnabled()) {
             StoreLevel level = storeLevelService.requireLevel(vo.id());
             if (level.getFee() != null && level.getFee() <= amount
                     && (byAmount == null || level.getFee() > byAmount.getFee())) {
                 byAmount = level;
-            }
-        }
-        // 已开通门店的档位不能低于当前档位：储值金额只决定「要不要升档」，不决定「降不降档」
-        if (currentLevelId != null && currentLevelId > 0) {
-            StoreLevel current = storeLevelService.requireLevel(currentLevelId);
-            if (current.getFee() != null && byAmount != null
-                    && current.getFee() > byAmount.getFee()) {
-                return current;
             }
         }
         return byAmount;
