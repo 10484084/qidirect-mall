@@ -51,7 +51,7 @@
         <template v-else>
           <div>
             <div class="action-title">预存 / 升级</div>
-            <div class="muted small">预存余额可直接抵扣订单金额</div>
+            <div class="muted small">活动余额与常规余额均可直接抵扣订单金额</div>
           </div>
           <van-button size="small" type="primary" round @click="$router.push('/purchase')">去预存</van-button>
         </template>

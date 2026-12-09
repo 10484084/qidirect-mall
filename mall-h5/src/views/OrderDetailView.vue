@@ -169,7 +169,7 @@ function goPay() {
 
 async function cancel() {
   try {
-    await showConfirmDialog({ title: '取消订单', message: '取消后将退回已抵扣的预存余额，确定取消吗？' });
+    await showConfirmDialog({ title: '取消订单', message: '取消后将退回已抵扣的余额，确定取消吗？' });
   } catch (e) {
     return;
   }

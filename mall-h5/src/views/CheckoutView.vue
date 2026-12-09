@@ -277,7 +277,7 @@ async function submit() {
     }
     await showDialog({
       title: '下单成功',
-      message: '预存余额已全额抵扣，订单进入待发货状态。',
+      message: '余额已全额抵扣，订单进入待发货状态。',
       confirmButtonText: '查看订单'
     });
     router.replace(`/orders/${order.id}`);

@@ -225,7 +225,8 @@ defineExpose({ open });
         </el-descriptions>
 
         <el-descriptions title="钱包" :column="4" border class="mt16">
-          <el-descriptions-item label="预存余额">¥{{ fen2yuan(wallet.depositBalance) }}</el-descriptions-item>
+          <el-descriptions-item label="常规余额">¥{{ fen2yuan(wallet.depositBalance) }}</el-descriptions-item>
+          <el-descriptions-item label="活动余额">¥{{ fen2yuan(wallet.activityBalance) }}</el-descriptions-item>
           <el-descriptions-item label="佣金余额">¥{{ fen2yuan(wallet.commissionBalance) }}</el-descriptions-item>
           <el-descriptions-item label="冻结金额">¥{{ fen2yuan(wallet.frozenAmount) }}</el-descriptions-item>
           <el-descriptions-item label="可提佣金">¥{{ fen2yuan(wallet.availableCommission) }}</el-descriptions-item>

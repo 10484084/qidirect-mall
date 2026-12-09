@@ -152,8 +152,12 @@ onMounted(load);
       <div class="section-title">钱包</div>
       <div class="card wallet">
         <div class="wallet-item">
-          <div class="w-label">预存余额</div>
+          <div class="w-label">常规余额</div>
           <div class="w-value">¥{{ fen2yuan(wallet.depositBalance) }}</div>
+        </div>
+        <div class="wallet-item">
+          <div class="w-label">活动余额</div>
+          <div class="w-value">¥{{ fen2yuan(wallet.activityBalance) }}</div>
         </div>
         <div class="wallet-item">
           <div class="w-label">佣金余额</div>
