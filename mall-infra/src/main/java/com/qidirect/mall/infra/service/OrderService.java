@@ -106,6 +106,14 @@ public class OrderService {
         if (cartItems.size() != cartIds.size()) {
             throw new BizException(ErrorCode.CART_ITEM_NOT_FOUND);
         }
+        // 原子认领购物车行：并发重复提交时只有一方能删掉这些行，另一方影响行数为 0，
+        // 直接判为已结算。避免同一批购物车生成两张订单、重复扣减余额。
+        int claimed = cartItemMapper.delete(Wrappers.<CartItem>lambdaQuery()
+                .eq(CartItem::getStoreId, storeId)
+                .in(CartItem::getId, cartIds));
+        if (claimed != cartIds.size()) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "购物车已结算，请刷新后重试");
+        }
 
         long totalAmount = 0L;
         List<PaidLine> paidLines = new ArrayList<>();
@@ -128,6 +136,12 @@ public class OrderService {
                     .last("limit 1"));
             if (levelPrice == null) {
                 throw new BizException(ErrorCode.SKU_PRICE_MISSING);
+            }
+            // 数量兜底校验：即使购物车数据被直接改动，也挡住溢出型金额
+            if (cartItem.getQty() == null || cartItem.getQty() <= 0
+                    || cartItem.getQty() > CartService.MAX_QTY_PER_LINE) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
+                        "商品数量不合法，单规格最多 " + CartService.MAX_QTY_PER_LINE + " 瓶");
             }
             paidLines.add(new PaidLine(product.getId(), sku.getId(), sku.getSpecName(),
                     levelPrice.getPrice(), cartItem.getQty()));
@@ -228,9 +242,7 @@ public class OrderService {
                     3, 0L, null, null);
         }
 
-        cartItemMapper.delete(Wrappers.<CartItem>lambdaQuery()
-                .eq(CartItem::getStoreId, storeId)
-                .in(CartItem::getId, cartIds));
+        // 购物车行已在事务开头原子认领并删除，这里不再重复删除
         return toVO(requireOrder(order.getId()), false, true);
     }
 

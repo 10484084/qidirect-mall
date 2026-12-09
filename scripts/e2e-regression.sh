@@ -652,6 +652,89 @@ ABN_R_REFUND=$(curl -s -X POST "$ADMIN/finance/abnormal-orders/RECHARGE/$ABN_R_I
 assert_contains "预存异常单拒绝退款" "$ABN_R_REFUND" "预存金额不支持退款"
 sql "UPDATE recharge_order SET status=1 WHERE id=$ABN_R_ID" >/dev/null
 
+
+echo "== 35. 并发重复下单：同一批购物车只能生成一张订单 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+CC_ID=$(json_num "$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":1}')" id)
+ORD_BEFORE=$(sql "SELECT COUNT(*) FROM orders WHERE store_id=$A_ID")
+WAL_BEFORE=$(sql "SELECT COALESCE(activity_balance,0)+COALESCE(deposit_balance,0) FROM wallet WHERE store_id=$A_ID")
+for i in 1 2 3; do
+  curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+    -d "{\"cartItemIds\":[$CC_ID],\"receiverName\":\"并发\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":true,\"useNormalBalance\":true}" > "/tmp/e2e_conc_$i.json" &
+done
+wait
+CONC_OK=0
+for i in 1 2 3; do
+  case "$(cat /tmp/e2e_conc_$i.json)" in *'"code":0'*) CONC_OK=$((CONC_OK + 1));; esac
+done
+ORD_AFTER=$(sql "SELECT COUNT(*) FROM orders WHERE store_id=$A_ID")
+WAL_AFTER=$(sql "SELECT COALESCE(activity_balance,0)+COALESCE(deposit_balance,0) FROM wallet WHERE store_id=$A_ID")
+assert_eq "3 个并发请求只有 1 个成功" "1" "$CONC_OK"
+assert_eq "只新增 1 张订单" "1" "$((ORD_AFTER - ORD_BEFORE))"
+assert_eq "只扣 1 次余额" "1" "$([ "$WAL_BEFORE" -gt "$WAL_AFTER" ] && echo 1 || echo 0)"
+rm -f /tmp/e2e_conc_*.json
+
+echo "== 36. 数量上限：单次与累计都不得超过 99999 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+HUGE=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":2000000000}')
+assert_contains "单次超大数量被拒绝" "$HUGE" "99999"
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":99999}' >/dev/null
+ACC=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":1}')
+assert_contains "多次累加超限被拒绝" "$ACC" "累计数量不能超过"
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+
+echo "== 37. 下单参数边界：越权 / 重复 / 空 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+BOUND_ID=$(json_num "$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":1}')" id)
+OTHER=$(curl -s -X POST "$API/orders" -H "Authorization: Bearer $B_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$BOUND_ID],\"receiverName\":\"越权\",\"receiverPhone\":\"$B_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\"}")
+assert_eq "他人购物车项不可结算" "30015" "$(json_num "$OTHER" code)"
+DUP=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$BOUND_ID,$BOUND_ID],\"receiverName\":\"重复\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\"}")
+assert_contains "重复购物车项被拒绝" "$DUP" "不合法"
+EMPTY=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[],\"receiverName\":\"空\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\"}")
+assert_contains "空购物车被拒绝" "$EMPTY" "请选择结算商品"
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+
+echo "== 38. 下单时商品已下架被拒绝 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+OFF_ID=$(json_num "$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":1}')" id)
+OFF_PID=$(sql "SELECT product_id FROM product_sku WHERE id=25")
+sql "UPDATE product SET status=0 WHERE id=$OFF_PID" >/dev/null
+OFF_ORDER=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$OFF_ID],\"receiverName\":\"下架\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\"}")
+assert_contains "下架商品不可下单" "$OFF_ORDER" "商品已下架"
+sql "UPDATE product SET status=1 WHERE id=$OFF_PID" >/dev/null
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+
+echo "== 39. 改价后购物车与下单均按最新档位价 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+PR_ID=$(json_num "$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":2}')" id)
+A_LEVEL=$(sql "SELECT level_id FROM store WHERE id=$A_ID")
+OLD_PRICE=$(sql "SELECT price FROM sku_level_price WHERE sku_id=25 AND level_id=$A_LEVEL")
+sql "UPDATE sku_level_price SET price=9999 WHERE sku_id=25 AND level_id=$A_LEVEL" >/dev/null
+CART_NOW=$(curl -s "$API/cart" -H "$AH_S" | grep -o '"unitPrice":[0-9]*' | head -1 | cut -d: -f2)
+assert_eq "购物车单价随改价更新" "9999" "$CART_NOW"
+PR_ORDER=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$PR_ID],\"receiverName\":\"改价\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":false,\"useNormalBalance\":false}")
+assert_eq "下单按新价 2×9999" "19998" "$(json_num "$PR_ORDER" totalAmount)"
+sql "UPDATE sku_level_price SET price=$OLD_PRICE WHERE sku_id=25 AND level_id=$A_LEVEL" >/dev/null
+
+echo "== 40. 支付回调金额不一致被拒绝 =="
+PAY_NO_M=$(json_get "$PR_ORDER" payNo)
+if [ -n "$PAY_NO_M" ]; then
+  EXPECT_AMT=$(sql "SELECT amount FROM payment WHERE pay_no='$PAY_NO_M'")
+  WRONG_AMT=$((EXPECT_AMT + 1))
+  BAD=$(mock_notify "$PAY_NO_M" "$WRONG_AMT")
+  assert_contains "回调金额不符被网关拒绝" "$BAD" "支付金额不一致"
+  PAY_STATUS=$(sql "SELECT status FROM payment WHERE pay_no='$PAY_NO_M'")
+  assert_eq "金额不符的支付单未被置为成功" "0" "$PAY_STATUS"
+  mock_pay "$PAY_NO_M" >/dev/null
+else
+  ok "改价单未生成在线支付，跳过回调金额校验"
+fi
+
 echo
 echo "==================== 结果 ===================="
 echo "通过 $PASS 项，失败 $FAIL 项"

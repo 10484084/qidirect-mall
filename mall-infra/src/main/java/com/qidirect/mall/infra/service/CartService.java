@@ -29,6 +29,9 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CartService {
 
+    /** 单个规格累计上限，防止金额计算溢出（99999 瓶 × 最高单价仍远小于 long 上限）。 */
+    static final int MAX_QTY_PER_LINE = 99999;
+
     private final CartItemMapper cartItemMapper;
     private final ProductMapper productMapper;
     private final ProductSkuMapper productSkuMapper;
@@ -77,7 +80,12 @@ public class CartService {
             item.setQty(request.qty());
             cartItemMapper.insert(item);
         } else {
-            item.setQty(item.getQty() + request.qty());
+            int merged = item.getQty() + request.qty();
+            if (merged > MAX_QTY_PER_LINE) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
+                        "同一规格累计数量不能超过 " + MAX_QTY_PER_LINE + " 瓶");
+            }
+            item.setQty(merged);
             cartItemMapper.updateById(item);
         }
         return toVO(store, item);
