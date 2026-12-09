@@ -40,6 +40,7 @@ public class GiftQuotaService {
     private final RechargeActivityTierMapper rechargeActivityTierMapper;
     private final RechargeOrderMapper rechargeOrderMapper;
     private final StoreLevelMapper storeLevelMapper;
+    private final NoticeService noticeService;
 
     /**
      * 预存支付成功时发放额度。只有活动期内、活动档位配置内、金额达到门槛的预存才发放。
@@ -73,16 +74,20 @@ public class GiftQuotaService {
                         .eq(RechargeActivityTier::getLevelId, order.getLevelId())
                         .last("limit 1"));
         if (tier == null) {
+            // 预存成功但当前档位未在活动中配置，必须留痕，避免门店钱交了却查不到原因
+            notifyMissed(order, "活动「" + activity.getTitle() + "」未配置该门店当前档位，本次预存不产生买赠额度");
             return;
         }
         StoreLevel level = storeLevelMapper.selectById(order.getLevelId());
         if (level == null || level.getHasGift() == null || level.getHasGift() != 1) {
+            notifyMissed(order, "门店所属档位未开启买赠权益，本次预存不产生额度");
             return;
         }
         long required = tier.getRequiredAmount() == null || tier.getRequiredAmount() <= 0
                 ? (level.getFee() == null ? 0L : level.getFee())
                 : tier.getRequiredAmount();
         if (order.getAmount() < required) {
+            notifyMissed(order, "预存金额未达到活动门槛（需 " + (required / 100) + " 元），本次不产生额度");
             return;
         }
 
@@ -112,6 +117,21 @@ public class GiftQuotaService {
                 order.getAmount(), null, "活动预存发放");
 
         markRechargeGiftLevel(order, activity.getId(), order.getLevelId());
+    }
+
+    /**
+     * 预存已入账但未产生额度时，给门店和厂家各留一条站内通知，便于对账时排查。
+     */
+    private void notifyMissed(RechargeOrder order, String reason) {
+        try {
+            String content = "预存单 " + order.getOrderNo() + " 已入账 "
+                    + (order.getAmount() / 100) + " 元，但未生成买赠额度：" + reason;
+            noticeService.notifyStore(order.getStoreId(), "预存未生成买赠额度", content,
+                    "GIFT_QUOTA", order.getOrderNo(), null);
+            noticeService.notifyAdmins("预存未生成买赠额度", content, "GIFT_QUOTA", order.getOrderNo());
+        } catch (Exception e) {
+            log.warn("额度未命中通知发送失败：orderNo={} err={}", order.getOrderNo(), e.toString());
+        }
     }
 
     private void markRechargeGiftLevel(RechargeOrder order, Long activityId, Long giftLevelId) {

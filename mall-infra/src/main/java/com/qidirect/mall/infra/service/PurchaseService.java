@@ -329,7 +329,9 @@ public class PurchaseService {
             if (request.amount() == null || request.amount() <= 0) {
                 throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "请输入预存金额");
             }
-            level = matchLevelByAmount(request.amount());
+            // 已开通门店：预存档位不低于当前档位，避免「服务商存 3 万被降级成旗舰店」
+            // 导致活动门槛匹配不上、额度静默丢失
+            level = matchLevelByAmount(request.amount(), store.getLevelId());
             if (level == null) {
                 throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "预存金额不能低于最低档位费");
             }
@@ -349,16 +351,25 @@ public class PurchaseService {
     /**
      * 普通预存按金额自动匹配最高达标档位：存 4 万匹配 3 万档，存 10 万匹配最高档。
      */
-    private StoreLevel matchLevelByAmount(long amount) {
-        StoreLevel matched = null;
+    private StoreLevel matchLevelByAmount(long amount, Long currentLevelId) {
+        // 先按金额找出最高达标档位
+        StoreLevel byAmount = null;
         for (var vo : storeLevelService.listEnabled()) {
             StoreLevel level = storeLevelService.requireLevel(vo.id());
             if (level.getFee() != null && level.getFee() <= amount
-                    && (matched == null || level.getFee() > matched.getFee())) {
-                matched = level;
+                    && (byAmount == null || level.getFee() > byAmount.getFee())) {
+                byAmount = level;
             }
         }
-        return matched;
+        // 已开通门店的档位不能低于当前档位：储值金额只决定「要不要升档」，不决定「降不降档」
+        if (currentLevelId != null && currentLevelId > 0) {
+            StoreLevel current = storeLevelService.requireLevel(currentLevelId);
+            if (current.getFee() != null && byAmount != null
+                    && current.getFee() > byAmount.getFee()) {
+                return current;
+            }
+        }
+        return byAmount;
     }
 
     private PathDecision decide(Store store, StoreLevel level, LocalDateTime now) {
