@@ -224,9 +224,11 @@ public class AdminAbnormalService {
         int targetSort = target.getSort() == null ? 0 : target.getSort();
         WalletBizType walletBiz = WalletBizType.valueOf(payment.getBizType());
 
+        // 与原单据一致：活动期内的定档/升档金额计入活动余额，非活动期计常规余额
+        boolean joinInActivity = purchaseService.activityAt(paidAt) != null;
         if (currentSort >= targetSort) {
             walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
-                    WalletSource.MANUAL, proofJson(request), adminId, remark(request));
+                    WalletSource.MANUAL, proofJson(request), adminId, remark(request), joinInActivity);
             insertEvent(store.getId(), payment.getBizType(), order.getOrderNo(),
                     "异常单补开通：门店档位不低于目标，金额转入预存", order.getAmount(), 1, 1,
                     request, adminId);
@@ -247,7 +249,7 @@ public class AdminAbnormalService {
         insertLevelLog(store.getId(), store.getLevelId() == null ? 0L : store.getLevelId(),
                 target.getId(), payment.getBizType(), order.getOrderNo(), order.getAmount());
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
-                WalletSource.MANUAL, proofJson(request), adminId, remark(request));
+                WalletSource.MANUAL, proofJson(request), adminId, remark(request), joinInActivity);
         insertEvent(store.getId(), payment.getBizType(), order.getOrderNo(), "异常单补开通成功",
                 order.getAmount(), 1, 1, request, adminId);
         commissionService.dispatch(CommissionBizType.valueOf(payment.getBizType()),

@@ -618,8 +618,12 @@ public class PurchaseService {
 
         WalletBizType walletBiz = WalletBizType.UPGRADE.name().equals(payment.getBizType())
                 ? WalletBizType.UPGRADE : WalletBizType.JOIN;
+        // 活动开启期间，定档/升档的钱同样计入活动余额（预存货款用于定档，性质一致）；
+        // 非活动期一律计常规余额。定档金额不做门槛校验，交了就是交了。
+        RechargeActivity active = activityAt(paidAt);
+        boolean inActivity = active != null;
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
-                context.source(), context.proofImages(), context.operatorId(), context.remark());
+                context.source(), context.proofImages(), context.operatorId(), context.remark(), inActivity);
 
         String title = WalletBizType.UPGRADE.name().equals(payment.getBizType()) ? "补差升档成功" : "开通成功";
         insertEvent(store.getId(), payment.getBizType(), order.getOrderNo(), title, order.getAmount(),
@@ -637,6 +641,23 @@ public class PurchaseService {
     }
 
     /**
+     * 取指定时刻生效中的订货会活动，没有则返回 null。
+     * 用于判断该时刻入账的钱应进活动余额还是常规余额。
+     */
+    public RechargeActivity activityAt(LocalDateTime at) {
+        LocalDateTime moment = at == null ? LocalDateTime.now() : at;
+        return rechargeActivityMapper.selectOne(
+                Wrappers.<RechargeActivity>lambdaQuery()
+                        .eq(RechargeActivity::getStatus, 1)
+                        .and(w -> w.isNull(RechargeActivity::getStartTime)
+                                .or().le(RechargeActivity::getStartTime, moment))
+                        .and(w -> w.isNull(RechargeActivity::getEndTime)
+                                .or().ge(RechargeActivity::getEndTime, moment))
+                        .orderByDesc(RechargeActivity::getStartTime)
+                        .last("limit 1"));
+    }
+
+    /**
      * 判断预存是否可入活动余额（享买赠）。返回 null 表示可以，否则返回不计入活动余额的原因。
      *
      * 规则：活动生效期内、预存金额达到门槛即计入活动余额，不要求门店档位在活动中单独配置，
@@ -645,16 +666,7 @@ public class PurchaseService {
      * 异常单补开通复用同一判断，保证入账账户与正常预存一致。
      */
     public String activityMissReason(RechargeOrder order, LocalDateTime paidAt) {
-        LocalDateTime receivedAt = paidAt == null ? LocalDateTime.now() : paidAt;
-        RechargeActivity activity = rechargeActivityMapper.selectOne(
-                Wrappers.<RechargeActivity>lambdaQuery()
-                        .eq(RechargeActivity::getStatus, 1)
-                        .and(w -> w.isNull(RechargeActivity::getStartTime)
-                                .or().le(RechargeActivity::getStartTime, receivedAt))
-                        .and(w -> w.isNull(RechargeActivity::getEndTime)
-                                .or().ge(RechargeActivity::getEndTime, receivedAt))
-                        .orderByDesc(RechargeActivity::getStartTime)
-                        .last("limit 1"));
+        RechargeActivity activity = activityAt(paidAt);
         if (activity == null) {
             return "当前不在订货会活动期内，本次预存计入常规余额，不享买赠";
         }
