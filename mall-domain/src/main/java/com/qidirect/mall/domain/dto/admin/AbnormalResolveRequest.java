@@ -7,6 +7,7 @@ import java.util.List;
 
 /**
  * 异常单处置：REOPEN 补开通 / REFUND 原路退款 / CLOSE 仅关闭。
+ * 预存（充值）异常单不支持 REFUND，金额不可退，仅可补开通或关闭。
  */
 public record AbnormalResolveRequest(
         @NotBlank(message = "处置方式不能为空")

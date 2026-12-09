@@ -193,17 +193,14 @@ public class AdminAbnormalService {
         }
         Store store = requireStore(order.getStoreId());
         Payment payment = findPayment(order.getId(), "RECHARGE");
+        // 预存（充值）金额一律不允许退款，只支持补开通或关闭。
+        if ("REFUND".equals(action)) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "预存金额不支持退款，请选择补开通或关闭");
+        }
         if ("REOPEN".equals(action)) {
             requirePaySuccess(payment);
             reopenRecharge(order, store, payment, request, adminId);
             markRechargeResolved(order.getId(), STATUS_PAID, 1, adminId);
-            return;
-        }
-        if ("REFUND".equals(action)) {
-            requirePaySuccess(payment);
-            refund(payment, order.getOrderNo(), order.getStoreId(), request, adminId);
-            giftQuotaService.voidBySourceNo(order.getOrderNo(), adminId, "异常预存单退款");
-            markRechargeResolved(order.getId(), STATUS_REFUNDED, 2, adminId);
             return;
         }
         markRechargeResolved(order.getId(), STATUS_CANCELED, 3, adminId);

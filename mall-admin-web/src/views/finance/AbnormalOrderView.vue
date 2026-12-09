@@ -60,7 +60,7 @@
       <el-form :model="form" label-width="100px" class="mt16">
         <el-form-item label="处置方式" required>
           <el-radio-group v-model="form.action">
-            <el-radio v-for="item in ABNORMAL_RESOLVE_OPTIONS" :key="item.value" :value="item.value">
+            <el-radio v-for="item in actionOptions" :key="item.value" :value="item.value">
               {{ item.label }}
             </el-radio>
           </el-radio-group>
@@ -88,7 +88,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import ImageUploader from '../../components/ImageUploader.vue';
 import { financeApi } from '../../api';
@@ -104,6 +104,12 @@ const query = reactive({ page: 1, size: 20 });
 const resolveVisible = ref(false);
 const current = ref(null);
 const form = reactive({ action: 'REOPEN', remark: '', proofImages: [] });
+// 预存（充值）金额不支持退款，只保留补开通与关闭
+const actionOptions = computed(() =>
+  current.value && current.value.type === 'RECHARGE'
+    ? ABNORMAL_RESOLVE_OPTIONS.filter((item) => item.value !== 'REFUND')
+    : ABNORMAL_RESOLVE_OPTIONS
+);
 
 async function load() {
   loading.value = true;

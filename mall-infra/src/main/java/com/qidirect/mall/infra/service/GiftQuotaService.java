@@ -245,19 +245,8 @@ public class GiftQuotaService {
     }
 
     /**
-     * 活动预存单退款：未使用额度作废，已使用部分不追溯。
+     * 管理端手工作废单条额度，仅用于运营纠正，与预存退款无关（预存金额不支持退款）。
      */
-    @Transactional
-    public void voidBySourceNo(String sourceNo, Long operatorId, String remark) {
-        if (StrUtil.isBlank(sourceNo)) {
-            return;
-        }
-        GiftQuota quota = giftQuotaMapper.selectOne(Wrappers.<GiftQuota>lambdaQuery()
-                .eq(GiftQuota::getSourceNo, sourceNo)
-                .last("FOR UPDATE"));
-        voidQuota(quota, operatorId, remark);
-    }
-
     @Transactional
     public void voidById(Long id, Long operatorId, String remark) {
         if (id == null) {
