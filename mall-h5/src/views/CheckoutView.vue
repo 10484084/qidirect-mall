@@ -48,15 +48,27 @@
       </div>
 
       <div class="card">
-        <van-cell title="使用预存余额抵扣" :label="`预存余额 ¥${fenToYuan(depositBalance)}`">
-          <template #right-icon>
-            <van-switch v-model="useDeposit" size="20" />
-          </template>
-        </van-cell>
         <div class="amount-lines">
           <div class="flex-between"><span class="muted">商品合计</span><span>¥{{ fenToYuan(totalAmount) }}</span></div>
-          <div class="flex-between"><span class="muted">预存抵扣</span><span>-¥{{ fenToYuan(depositAmount) }}</span></div>
-          <div class="flex-between"><span class="muted">微信支付</span><span class="money">{{ fenToYuan(onlineAmount) }}</span></div>
+          <div v-if="fromActivity > 0" class="flex-between">
+            <span class="muted">
+              活动余额抵扣
+              <span class="balance-tag tag-activity">享买赠</span>
+            </span>
+            <span>-¥{{ fenToYuan(fromActivity) }}</span>
+          </div>
+          <div v-if="fromNormal > 0" class="flex-between">
+            <span class="muted">常规余额抵扣</span>
+            <span>-¥{{ fenToYuan(fromNormal) }}</span>
+          </div>
+          <div v-if="onlineAmount > 0" class="flex-between">
+            <span class="muted">微信支付</span>
+            <span class="money">{{ fenToYuan(onlineAmount) }}</span>
+          </div>
+        </div>
+        <div class="deduct-tip" :class="{ 'deduct-tip--gift': giftEligible }">
+          <van-icon :name="giftEligible ? 'gift-o' : 'info-o'" />
+          <span>{{ deductTipText }}</span>
         </div>
         <div class="freight-tip" :class="{ 'freight-tip--free': freeShipping }">
           <van-icon :name="freeShipping ? 'passed' : 'info-o'" />
@@ -95,7 +107,7 @@ const cart = useCartStore();
 const items = ref([]);
 const gifts = ref([]);
 const depositBalance = ref(0);
-const useDeposit = ref(true);
+const activityBalance = ref(0);
 const eligibility = ref(null);
 const submitting = ref(false);
 const form = reactive({
@@ -105,11 +117,27 @@ const form = reactive({
 });
 
 const totalAmount = computed(() => items.value.reduce((sum, item) => sum + (item.amount || 0), 0));
-const depositAmount = computed(() => {
-  if (!useDeposit.value) return 0;
-  return Math.min(totalAmount.value, depositBalance.value);
+// 按顺序抵扣：活动余额 → 常规余额 → 微信支付
+const fromActivity = computed(() => Math.min(totalAmount.value, activityBalance.value));
+const fromNormal = computed(() => {
+  const remain = totalAmount.value - fromActivity.value;
+  return Math.min(remain, depositBalance.value);
 });
+const depositAmount = computed(() => fromActivity.value + fromNormal.value);
 const onlineAmount = computed(() => Math.max(totalAmount.value - depositAmount.value, 0));
+// 只有全额活动余额付清才享买赠
+const giftEligible = computed(() =>
+  fromActivity.value > 0 && fromNormal.value === 0 && onlineAmount.value === 0
+);
+const deductTipText = computed(() => {
+  if (giftEligible.value) {
+    return '本单全额使用活动余额支付，享受买赠';
+  }
+  if (fromActivity.value > 0) {
+    return '本单动用了常规余额或在线支付，不享受买赠；改用活动余额全额支付可享赠品';
+  }
+  return '本单未使用活动余额，不享受买赠';
+});
 
 // 运费规则：订单金额满 5000 元包邮，未满由门店自理
 const FREE_SHIPPING_THRESHOLD = 500000; // 分
@@ -139,6 +167,7 @@ onMounted(async () => {
     const [cartItems, walletData] = await Promise.all([cartApi.list(), walletApi.wallet()]);
     items.value = (cartItems || []).filter((item) => ids.includes(item.id));
     depositBalance.value = walletData.depositBalance || 0;
+    activityBalance.value = walletData.activityBalance || 0;
     if (!items.value.length) {
       showToast('结算商品已失效');
       router.replace('/cart');
@@ -192,7 +221,7 @@ async function submit() {
       receiverName: form.receiverName.trim(),
       receiverPhone: form.receiverPhone.trim(),
       receiverAddr: form.receiverAddr.trim(),
-      useDeposit: useDeposit.value
+      useDeposit: true
     });
     cart.refresh().catch(() => {});
     if (order.payNo) {
@@ -214,6 +243,39 @@ async function submit() {
 </script>
 
 <style scoped>
+.balance-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 15px;
+  vertical-align: 1px;
+}
+
+.tag-activity {
+  background: #fff3e0;
+  color: #d97706;
+}
+
+.deduct-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f4f6f8;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5b6b7d;
+}
+
+.deduct-tip--gift {
+  background: #fff3e0;
+  color: #b45309;
+}
+
 .freight-tip {
   display: flex;
   align-items: flex-start;
