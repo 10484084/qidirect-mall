@@ -35,7 +35,10 @@ public class AdminReconcileService {
         Map<Long, Long> commissionNet = netMap(walletLogMapper.sumNetByAccount(2));
         Map<Long, Long> frozen = netMap(withdrawMapper.sumFrozenByStore());
 
-        List<ReconcileMismatchVO> depositMismatches = mismatches(wallets, Wallet::getDepositBalance, depositNet);
+        // 预存账户含「常规余额 + 活动余额」两个子账户，流水按 account=1 统一记账，
+        // 因此钱包侧必须合计两者，否则任何带活动余额的门店都会误报不平衡。
+        List<ReconcileMismatchVO> depositMismatches =
+                mismatches(wallets, AdminReconcileService::depositTotal, depositNet);
         List<ReconcileMismatchVO> commissionMismatches =
                 mismatches(wallets, Wallet::getCommissionBalance, commissionNet);
         List<ReconcileMismatchVO> frozenMismatches = mismatches(wallets, Wallet::getFrozenAmount, frozen);
@@ -48,6 +51,13 @@ public class AdminReconcileService {
                 && frozenMismatches.isEmpty();
         return new ReconcileResultVO(balanced, depositDiff, commissionDiff, frozenDiff,
                 depositMismatches, commissionMismatches, frozenMismatches, LocalDateTime.now());
+    }
+
+    /** 预存总额 = 常规余额 + 活动余额，与预存流水净额口径一致。 */
+    private static Long depositTotal(Wallet wallet) {
+        long normal = wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance();
+        long activity = wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance();
+        return normal + activity;
     }
 
     private List<ReconcileMismatchVO> mismatches(List<Wallet> wallets,
