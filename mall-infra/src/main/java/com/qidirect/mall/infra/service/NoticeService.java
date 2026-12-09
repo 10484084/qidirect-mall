@@ -54,6 +54,16 @@ public class NoticeService {
         insert(TARGET_ADMIN, 0L, title, content, bizType, bizNo);
     }
 
+    /**
+     * 同一业务单是否已发过通知，用于定时任务去重（避免每天重复打扰）。
+     */
+    public boolean existsByBizNo(String bizType, String bizNo) {
+        Long count = noticeMapper.selectCount(Wrappers.<Notice>lambdaQuery()
+                .eq(Notice::getBizType, StrUtil.nullToEmpty(bizType))
+                .eq(Notice::getBizNo, StrUtil.nullToEmpty(bizNo)));
+        return count != null && count > 0;
+    }
+
     public PageResult<NoticeVO> storePage(Long storeId, long page, long size) {
         long current = Math.max(page, 1);
         long pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);

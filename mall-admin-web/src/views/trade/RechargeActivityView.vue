@@ -121,6 +121,17 @@ onMounted(async () => {
 });
 </script>
 
+const PHASE_META = {
+  RUNNING:  { text: '进行中', type: 'success' },
+  PENDING:  { text: '未开始', type: 'warning' },
+  EXPIRED:  { text: '已过期', type: 'info' },
+  DISABLED: { text: '已停用', type: 'info' }
+};
+
+function phaseMeta(phase) {
+  return PHASE_META[phase] || PHASE_META.DISABLED;
+}
+
 <template>
   <div class="page">
     <div class="page-header">
@@ -148,11 +159,9 @@ onMounted(async () => {
       <el-table-column label="档位门槛" min-width="220">
         <template #default="{ row }">{{ tierSummary(row) || '-' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="110">
         <template #default="{ row }">
-          <el-tag :type="row.status === 1 ? 'success' : 'info'">
-            {{ row.status === 1 ? '启用中' : '已停用' }}
-          </el-tag>
+          <el-tag :type="phaseMeta(row.phase).type">{{ phaseMeta(row.phase).text }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="createdAt" label="创建时间" width="180" />

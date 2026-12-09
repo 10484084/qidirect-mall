@@ -76,6 +76,11 @@ public class RechargeActivityService {
         RechargeActivity activity = requireActivity(id);
         if (enabled) {
             validateTimes(activity.getStartTime(), activity.getEndTime());
+            // 已过结束时间的活动不允许启用，请先延长结束时间
+            if (activity.getEndTime() != null && LocalDateTime.now().isAfter(activity.getEndTime())) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
+                        "活动已于 " + activity.getEndTime() + " 结束，无法启用；请先编辑并延长结束时间");
+            }
             activity.setStatus(1);
         } else {
             activity.setStatus(0);
@@ -176,6 +181,23 @@ public class RechargeActivityService {
                 }).toList();
         return new RechargeActivityVO(activity.getId(), activity.getTitle(),
                 activity.getStartTime(), activity.getEndTime(), activity.getStatus(),
-                activity.getCreatedAt(), tiers);
+                phaseOf(activity), activity.getCreatedAt(), tiers);
+    }
+
+    /**
+     * 活动阶段：以时间判定为主，status=0 视为停用优先。
+     */
+    public static String phaseOf(RechargeActivity activity) {
+        if (activity.getStatus() == null || activity.getStatus() != 1) {
+            return "DISABLED";
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (activity.getStartTime() != null && now.isBefore(activity.getStartTime())) {
+            return "PENDING";
+        }
+        if (activity.getEndTime() != null && now.isAfter(activity.getEndTime())) {
+            return "EXPIRED";
+        }
+        return "RUNNING";
     }
 }

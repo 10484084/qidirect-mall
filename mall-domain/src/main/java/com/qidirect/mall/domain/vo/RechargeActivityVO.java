@@ -12,6 +12,8 @@ public record RechargeActivityVO(
         LocalDateTime startTime,
         LocalDateTime endTime,
         Integer status,
+        /** 按时间计算的阶段：PENDING 未开始 / RUNNING 进行中 / EXPIRED 已过期 / DISABLED 已停用 */
+        String phase,
         LocalDateTime createdAt,
         List<TierVO> tiers) {
 
