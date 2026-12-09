@@ -73,6 +73,12 @@ function currentLevelFee(levelId) {
   return l ? l.fee : 0;
 }
 
+/** 切换业务类型时清空金额与档位，避免两类单据互相串值 */
+function onBizTypeChange() {
+  collectForm.amountYuan = null;
+  collectForm.levelId = null;
+}
+
 async function submitProxy() {
   if (!proxyFormRef.value) return;
   const valid = await proxyFormRef.value.validate().catch(() => false);
@@ -97,8 +103,8 @@ async function submitCollect() {
     ElMessage.warning('请选择升级档位');
     return;
   }
-  if (collectForm.bizType === 'RECHARGE' && !collectForm.amountYuan) {
-    ElMessage.warning('请输入预存金额');
+  if (!collectForm.amountYuan) {
+    ElMessage.warning(collectForm.bizType === 'UPGRADE' ? '请输入实收补差金额' : '请输入预存金额');
     return;
   }
   submitting.value = true;
@@ -107,7 +113,7 @@ async function submitCollect() {
       storeId: collectForm.storeId,
       bizType: collectForm.bizType,
       levelId: collectForm.bizType === 'UPGRADE' ? collectForm.levelId : null,
-      amount: collectForm.bizType === 'RECHARGE' ? yuan2fen(collectForm.amountYuan) : null,
+      amount: yuan2fen(collectForm.amountYuan),
       offlineMethod: collectForm.offlineMethod,
       receivedAt: collectForm.receivedAt || null,
       proofImages: collectForm.proofImages,
@@ -117,6 +123,16 @@ async function submitCollect() {
   } finally {
     submitting.value = false;
   }
+}
+
+/** 升级补差：一键填入系统档位差额，操作员可再按实收修改 */
+function fillUpgradeDiff() {
+  if (!collectForm.levelId) {
+    ElMessage.warning('请先选择升级档位');
+    return;
+  }
+  const diff = currentLevelFee(collectForm.levelId) - (storeInfo?.profile?.levelPaidAmount || 0);
+  collectForm.amountYuan = fen2yuan(Math.max(diff, 0));
 }
 
 onMounted(async () => {
@@ -222,7 +238,7 @@ onMounted(async () => {
               </div>
             </el-form-item>
             <el-form-item label="业务类型" prop="bizType" :rules="[{ required: true, message: '请选择业务类型' }]">
-              <el-radio-group v-model="collectForm.bizType">
+              <el-radio-group v-model="collectForm.bizType" @change="onBizTypeChange">
                 <el-radio value="RECHARGE">普通预存</el-radio>
                 <el-radio value="UPGRADE">升级补差</el-radio>
               </el-radio-group>
@@ -242,11 +258,25 @@ onMounted(async () => {
                 />
               </el-select>
               <span v-if="collectForm.levelId" class="store-tip">
-                需补差：¥{{ fen2yuan(Math.max(currentLevelFee(collectForm.levelId) - (storeInfo?.profile?.levelPaidAmount || 0), 0)) }}
+                档位差额：¥{{ fen2yuan(Math.max(currentLevelFee(collectForm.levelId) - (storeInfo?.profile?.levelPaidAmount || 0), 0)) }}
+                （实收金额可自定义）
               </span>
             </el-form-item>
             <el-form-item
-              v-else
+              v-if="collectForm.bizType === 'UPGRADE'"
+              label="实收补差金额"
+              prop="amountYuan"
+              :rules="[{ required: true, message: '请输入实收补差金额' }]"
+            >
+              <el-input v-model="collectForm.amountYuan" placeholder="请输入实收金额（元）" style="width: 320px">
+                <template #append>元</template>
+              </el-input>
+              <span class="store-tip">
+                <el-button link type="primary" @click="fillUpgradeDiff">按档位差额填充</el-button>
+              </span>
+            </el-form-item>
+            <el-form-item
+              v-if="collectForm.bizType === 'RECHARGE'"
               label="预存金额"
               prop="amountYuan"
               :rules="[{ required: true, message: '请输入预存金额' }]"

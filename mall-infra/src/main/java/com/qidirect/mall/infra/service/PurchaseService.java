@@ -321,12 +321,18 @@ public class PurchaseService {
             if (request.levelId() == null) {
                 throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "请选择升级档位");
             }
+            if (request.amount() == null || request.amount() <= 0) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "请输入实收补差金额");
+            }
             level = storeLevelService.requireLevel(request.levelId());
             decision = decide(store, level, receivedAt);
             if (!WalletBizType.UPGRADE.name().equals(decision.action())) {
                 throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
                         "当前不满足升级补差条件，请选择普通预存");
             }
+            // 升级补差金额由操作员按实收填写（可能因优惠、抹零、分期等原因与档位差额不同），
+            // 档位与已缴对价仍按目标档位费置位，差额部分视为优惠。
+            decision = new PathDecision(WalletBizType.UPGRADE.name(), request.amount(), level);
         } else if (WalletBizType.RECHARGE.name().equals(bizType)) {
             if (request.amount() == null || request.amount() <= 0) {
                 throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "请输入预存金额");
