@@ -163,8 +163,9 @@ curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
 CART=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d "{\"skuId\":$SKU_ID,\"qty\":12}")
 CART_ID=$(json_num "$CART" id)
 [ -n "$CART_ID" ] && ok "加入购物车" || bad "加入购物车" "$CART"
+# 显式关闭活动余额，验证「非活动余额支付不享买赠」
 ORDER=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
-  -d "{\"cartItemIds\":[$CART_ID],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\"}")
+  -d "{\"cartItemIds\":[$CART_ID],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":false,\"useNormalBalance\":true}")
 ORDER_ID=$(json_num "$ORDER" id)
 ORDER_PAYNO=$(json_get "$ORDER" payNo)
 ORDER_TOTAL=$(json_num "$ORDER" totalAmount)
@@ -433,6 +434,223 @@ assert_eq "代客加盟记录操作人" "1" \
   "$(sql "SELECT COUNT(*) FROM store_event WHERE store_id=$ABN_STORE AND biz_no='$ABN_JOIN_NO' AND event_type='JOIN' AND operator_id>0")"
 assert_eq "代客加盟签署纸质协议" "1" \
   "$(sql "SELECT COUNT(*) FROM store_agreement WHERE store_id=$ABN_STORE")"
+
+
+echo "== 24. 赠品算法：余数作废（20 送 1，买 39 瓶只送 1 瓶） =="
+# 造一个独立规则：商品 15 瓶装，门槛 20 瓶送 1
+sql "DELETE FROM gift_rule WHERE product_id=15" >/dev/null
+sql "INSERT INTO gift_rule(product_id,threshold_sku_id,gift_sku_id,threshold_qty,gift_qty,enabled) \
+     VALUES(15,0,35,20,1,1)" >/dev/null
+G15_PRICE=$(sql "SELECT price FROM sku_level_price WHERE sku_id=35 AND level_id=(SELECT level_id FROM store WHERE id=$A_ID)")
+# 保证活动余额充足
+ACT_TOPUP2=$(sql "SELECT GREATEST(0, 5000000 - COALESCE((SELECT activity_balance FROM wallet WHERE store_id=$A_ID),0))")
+if [ "$ACT_TOPUP2" -gt 0 ]; then
+  NEW_ACT2=$(sql "SELECT COALESCE(activity_balance,0)+$ACT_TOPUP2 FROM wallet WHERE store_id=$A_ID")
+  sql "UPDATE wallet SET activity_balance=$NEW_ACT2 WHERE store_id=$A_ID" >/dev/null
+  sql "INSERT INTO wallet_log(store_id,account,balance_type,biz_type,direction,amount,balance_after,biz_no,source,operator_id,remark) \
+       VALUES($A_ID,1,1,'ADJUST',1,$ACT_TOPUP2,$NEW_ACT2,'E2E-TOPUP2',2,0,'E2E 补足活动余额2')" >/dev/null
+fi
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+C39=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d "{\"skuId\":35,\"qty\":39}")
+C39_ID=$(json_num "$C39" id)
+O39=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$C39_ID],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":true,\"useNormalBalance\":true}")
+O39_ID=$(json_num "$O39" id)
+assert_contains "39 瓶下单成功" "$O39" '"code":0'
+assert_eq "39 瓶 × $G15_PRICE = $((G15_PRICE * 39))" "$((G15_PRICE * 39))" "$(json_num "$O39" totalAmount)"
+assert_eq "43 瓶规模下赠品按 1 档计（39÷20=1）" "1" \
+  "$(sql "SELECT COALESCE(SUM(qty),0) FROM order_item WHERE order_id=$O39_ID AND is_gift=1")"
+mock_pay "$(json_get "$O39" payNo)" >/dev/null
+
+echo "== 25. 赠品算法：不足门槛不送（买 19 瓶送 0 瓶） =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+C19=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d "{\"skuId\":35,\"qty\":19}")
+C19_ID=$(json_num "$C19" id)
+O19=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$C19_ID],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":true,\"useNormalBalance\":true}")
+O19_ID=$(json_num "$O19" id)
+assert_contains "19 瓶下单成功" "$O19" '"code":0'
+assert_eq "19 瓶不足 20 门槛不送" "0" \
+  "$(sql "SELECT COALESCE(SUM(qty),0) FROM order_item WHERE order_id=$O19_ID AND is_gift=1")"
+mock_pay "$(json_get "$O19" payNo)" >/dev/null
+
+echo "== 26. 赠品算法：多商品瓶数不合并（A12瓶 + B8瓶 合计20 但不送） =="
+sql "DELETE FROM gift_rule WHERE product_id=16" >/dev/null
+sql "INSERT INTO gift_rule(product_id,threshold_sku_id,gift_sku_id,threshold_qty,gift_qty,enabled) \
+     VALUES(16,0,37,20,1,1)" >/dev/null
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":35,"qty":12}' >/dev/null
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":37,"qty":8}' >/dev/null
+MIX_IDS=$(sql "SELECT GROUP_CONCAT(id) FROM cart_item WHERE store_id=$A_ID")
+OMIX=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$MIX_IDS],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":true,\"useNormalBalance\":true}")
+OMIX_ID=$(json_num "$OMIX" id)
+assert_contains "混合商品下单成功" "$OMIX" '"code":0'
+assert_eq "A12+B8 各自不足20，合计20也不送" "0" \
+  "$(sql "SELECT COALESCE(SUM(qty),0) FROM order_item WHERE order_id=$OMIX_ID AND is_gift=1")"
+mock_pay "$(json_get "$OMIX" payNo)" >/dev/null
+
+echo "== 27. 支付开关：关闭活动余额走常规，不享买赠 =="
+sql "DELETE FROM gift_rule WHERE product_id=15" >/dev/null
+sql "INSERT INTO gift_rule(product_id,threshold_sku_id,gift_sku_id,threshold_qty,gift_qty,enabled) \
+     VALUES(15,0,35,2,1,1)" >/dev/null
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+ACT_TOPUP3=$(sql "SELECT GREATEST(0, 2000000 - COALESCE((SELECT activity_balance FROM wallet WHERE store_id=$A_ID),0))")
+if [ "$ACT_TOPUP3" -gt 0 ]; then
+  NEW_ACT3=$(sql "SELECT COALESCE(activity_balance,0)+$ACT_TOPUP3 FROM wallet WHERE store_id=$A_ID")
+  sql "UPDATE wallet SET activity_balance=$NEW_ACT3 WHERE store_id=$A_ID" >/dev/null
+  sql "INSERT INTO wallet_log(store_id,account,balance_type,biz_type,direction,amount,balance_after,biz_no,source,operator_id,remark) \
+       VALUES($A_ID,1,1,'ADJUST',1,$ACT_TOPUP3,$NEW_ACT3,'E2E-TOPUP3',2,0,'E2E 补足活动余额3')" >/dev/null
+fi
+C_SW=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":35,"qty":4}')
+C_SW_ID=$(json_num "$C_SW" id)
+O_SW=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$C_SW_ID],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":false,\"useNormalBalance\":true}")
+O_SW_ID=$(json_num "$O_SW" id)
+assert_contains "关活动余额下单成功" "$O_SW" '"code":0'
+assert_eq "关活动余额后活动抵扣为 0" "0" "$(sql "SELECT COALESCE(activity_paid_amount,0) FROM orders WHERE id=$O_SW_ID")"
+assert_eq "关活动余额后无赠品" "0" \
+  "$(sql "SELECT COALESCE(SUM(qty),0) FROM order_item WHERE order_id=$O_SW_ID AND is_gift=1")"
+mock_pay "$(json_get "$O_SW" payNo)" >/dev/null
+
+echo "== 28. 支付开关：双开但活动余额不足，部分抵扣不享赠品 =="
+# 先把活动余额压到 1000 分，同时补足常规余额，确保差额确实由常规余额承担
+CUR_NORM=$(sql "SELECT COALESCE(deposit_balance,0) FROM wallet WHERE store_id=$A_ID")
+NORM_NEED=$(sql "SELECT GREATEST(0, 500000 - $CUR_NORM)")
+if [ "$NORM_NEED" -gt 0 ]; then
+  NEW_NORM=$((CUR_NORM + NORM_NEED))
+  sql "UPDATE wallet SET deposit_balance=$NEW_NORM WHERE store_id=$A_ID" >/dev/null
+  sql "INSERT INTO wallet_log(store_id,account,balance_type,biz_type,direction,amount,balance_after,biz_no,source,operator_id,remark) \
+       VALUES($A_ID,1,0,'ADJUST',1,$NORM_NEED,$NEW_NORM,'E2E-TOPUPNORM',2,0,'E2E 补足常规余额')" >/dev/null
+fi
+# 把活动余额精确压到 1000 分：按差额扣减并写对应流水，保证对账不被污染
+CUR_ACT=$(sql "SELECT COALESCE(activity_balance,0) FROM wallet WHERE store_id=$A_ID")
+if [ "$CUR_ACT" -gt 1000 ]; then
+  ACT_CUT=$((CUR_ACT - 1000))
+  sql "UPDATE wallet SET activity_balance=1000 WHERE store_id=$A_ID" >/dev/null
+  sql "INSERT INTO wallet_log(store_id,account,balance_type,biz_type,direction,amount,balance_after,biz_no,source,operator_id,remark) \
+       VALUES($A_ID,1,1,'ADJUST',-1,$ACT_CUT,1000,'E2E-CUTACT-$SUFFIX',2,0,'E2E 压降活动余额用于边界测试')" >/dev/null
+elif [ "$CUR_ACT" -lt 1000 ]; then
+  ACT_ADD=$((1000 - CUR_ACT))
+  sql "UPDATE wallet SET activity_balance=1000 WHERE store_id=$A_ID" >/dev/null
+  sql "INSERT INTO wallet_log(store_id,account,balance_type,biz_type,direction,amount,balance_after,biz_no,source,operator_id,remark) \
+       VALUES($A_ID,1,1,'ADJUST',1,$ACT_ADD,1000,'E2E-CUTACT-$SUFFIX',2,0,'E2E 调整活动余额用于边界测试')" >/dev/null
+fi
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+C_PART=$(curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":35,"qty":4}')
+C_PART_ID=$(json_num "$C_PART" id)
+O_PART=$(curl -s -X POST "$API/orders" -H "$AH_S" -H 'Content-Type: application/json' \
+  -d "{\"cartItemIds\":[$C_PART_ID],\"receiverName\":\"张三\",\"receiverPhone\":\"$A_PHONE\",\"receiverAddr\":\"杭州市西湖区测试路1号\",\"useActivityBalance\":true,\"useNormalBalance\":true}")
+O_PART_ID=$(json_num "$O_PART" id)
+assert_contains "部分抵扣下单成功" "$O_PART" '"code":0'
+if [ -n "$O_PART_ID" ]; then
+  PART_ACT=$(sql "SELECT COALESCE(activity_paid_amount,0) FROM orders WHERE id=$O_PART_ID")
+  PART_NORM=$(sql "SELECT COALESCE(normal_paid_amount,0) FROM orders WHERE id=$O_PART_ID")
+  assert_eq "活动余额全部用掉" "1000" "$PART_ACT"
+  [ "$PART_NORM" -gt 0 ] && ok "差额走常规余额 $PART_NORM 分" || bad "差额走常规余额" "常规为 0"
+  assert_eq "部分抵扣不享赠品" "0" \
+    "$(sql "SELECT COALESCE(SUM(qty),0) FROM order_item WHERE order_id=$O_PART_ID AND is_gift=1")"
+  mock_pay "$(json_get "$O_PART" payNo)" >/dev/null
+fi
+
+echo "== 29. 活动期判定：活动期内定档进活动余额 =="
+PH_ACT="139$(printf '%08d' $((SUFFIX + 10)))"
+ACT_STORE=$(json_get "$(register "$PH_ACT" "活动期定档")" data.storeId)
+ACT_STORE_TOKEN=$(json_get "$(curl -s -X POST "$API/auth/pwd-login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$PH_ACT\",\"password\":\"qq123456\"}")" data.token)
+store_auth "$ACT_STORE_TOKEN" "活动期定档" "370321199310300619" >/dev/null
+ACT_MIN=$(sql "SELECT min_amount FROM recharge_activity WHERE status=1 ORDER BY id DESC LIMIT 1")
+sql "UPDATE recharge_activity SET min_amount=$((ACT_MIN > 0 ? ACT_MIN : 1000000)) WHERE status=1" >/dev/null
+BAL_BEFORE_ACT=$(sql "SELECT COALESCE(activity_balance,0) FROM wallet WHERE store_id=$ACT_STORE")
+curl -s -X POST "$ADMIN/purchase/proxy-join" -H "$AH" -H 'Content-Type: application/json' \
+  -d "{\"storeId\":$ACT_STORE,\"levelId\":1,\"offlineMethod\":1,\"proofImages\":[\"p.png\"],\"idImages\":[\"i.png\"],\"agreementImages\":[\"a.png\"],\"remark\":\"E2E活动期定档\"}" >/dev/null
+BAL_AFTER_ACT=$(sql "SELECT COALESCE(activity_balance,0) FROM wallet WHERE store_id=$ACT_STORE")
+[ "$BAL_AFTER_ACT" -gt "$BAL_BEFORE_ACT" ] && ok "活动期内定档 1 万进活动余额" \
+  || bad "活动期内定档进活动余额" "活动余额未变化 $BAL_BEFORE_ACT→$BAL_AFTER_ACT"
+assert_eq "定档流水标记为活动余额" "1" \
+  "$(sql "SELECT COALESCE(balance_type,0) FROM wallet_log WHERE store_id=$ACT_STORE AND biz_type='JOIN' ORDER BY id DESC LIMIT 1")"
+
+echo "== 30. 活动期判定：非活动期定档进常规余额 =="
+PH_NOACT="139$(printf '%08d' $((SUFFIX + 11)))"
+NOACT_STORE=$(json_get "$(register "$PH_NOACT" "非活动期定档")" data.storeId)
+NOACT_TOKEN=$(json_get "$(curl -s -X POST "$API/auth/pwd-login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$PH_NOACT\",\"password\":\"qq123456\"}")" data.token)
+store_auth "$NOACT_TOKEN" "非活动期定档" "370321199310300619" >/dev/null
+ORIG_END=$(sql "SELECT end_time FROM recharge_activity WHERE status=1 ORDER BY id DESC LIMIT 1")
+sql "UPDATE recharge_activity SET end_time=DATE_SUB(NOW(), INTERVAL 1 DAY) WHERE status=1" >/dev/null
+curl -s -X POST "$ADMIN/purchase/proxy-join" -H "$AH" -H 'Content-Type: application/json' \
+  -d "{\"storeId\":$NOACT_STORE,\"levelId\":1,\"offlineMethod\":1,\"proofImages\":[\"p.png\"],\"idImages\":[\"i.png\"],\"agreementImages\":[\"a.png\"],\"remark\":\"E2E非活动期定档\"}" >/dev/null
+NOACT_ACT=$(sql "SELECT COALESCE(activity_balance,0) FROM wallet WHERE store_id=$NOACT_STORE")
+NOACT_NORM=$(sql "SELECT COALESCE(deposit_balance,0) FROM wallet WHERE store_id=$NOACT_STORE")
+assert_eq "非活动期定档不产生活动余额" "0" "$NOACT_ACT"
+[ "$NOACT_NORM" -gt 0 ] && ok "非活动期定档进常规余额 $NOACT_NORM 分" || bad "非活动期定档进常规余额" "常规为 0"
+sql "UPDATE recharge_activity SET end_time='$ORIG_END' WHERE status=1" >/dev/null
+
+echo "== 31. 提成：只发两级，三级无提成 =="
+# 用现有链路 A←B，检查提成上限为 2 级
+LEVEL3_PHONE="139$(printf '%08d' $((SUFFIX + 12)))"
+L2_TOKEN=$(json_get "$(curl -s -X POST "$API/auth/pwd-login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$B_PHONE\",\"password\":\"qq123456\"}")" data.token)
+L3_CODE=$(send_sms "$LEVEL3_PHONE"; sms_code "$LEVEL3_PHONE")
+B_INVITE=$(sql "SELECT invite_code FROM store WHERE phone='$B_PHONE'")
+L3_REG=$(curl -s -X POST "$API/auth/register" -H 'Content-Type: application/json' -d "{\"phone\":\"$LEVEL3_PHONE\",\"password\":\"qq123456\",\"code\":\"$L3_CODE\",\"inviteCode\":\"$B_INVITE\",\"nickname\":\"E2E三级店\"}")
+L3_STORE=$(json_get "$L3_REG" data.storeId)
+L3_TOKEN=$(json_get "$L3_REG" data.token)
+store_auth "$L3_TOKEN" "E2E三级店" "370321199310300619" >/dev/null
+A_COMM_BEFORE=$(commission_of "$A_ID")
+B_COMM_BEFORE=$(commission_of "$B_ID")
+JOIN3=$(curl -s -X POST "$ADMIN/purchase/proxy-join" -H "$AH" -H 'Content-Type: application/json' \
+  -d "{\"storeId\":$L3_STORE,\"levelId\":1,\"offlineMethod\":1,\"proofImages\":[\"p.png\"],\"idImages\":[\"i.png\"],\"agreementImages\":[\"a.png\"],\"remark\":\"E2E三级店加盟\"}")
+JOIN3_NO=$(json_get "$JOIN3" orderNo)
+assert_contains "三级店加盟成功" "$JOIN3" '"code":0'
+B_COMM_AFTER=$(commission_of "$B_ID")
+A_COMM_AFTER=$(commission_of "$A_ID")
+[ "$B_COMM_AFTER" -gt "$B_COMM_BEFORE" ] && ok "二级店(B)拿到一级提成" || bad "二级店拿一级提成" "$B_COMM_BEFORE→$B_COMM_AFTER"
+[ "$A_COMM_AFTER" -gt "$A_COMM_BEFORE" ] && ok "一级店(A)拿到二级提成 3%" || bad "一级店拿二级提成" "$A_COMM_BEFORE→$A_COMM_AFTER"
+assert_eq "提成记录只到二级（无第三级受益）" "0" \
+  "$(sql "SELECT COUNT(*) FROM commission_record WHERE biz_no='$JOIN3_NO' AND level>2")"
+
+echo "== 32. 对账：口径含活动余额，必须平衡 =="
+RECON=$(curl -s "$ADMIN/finance/reconcile" -H "$AH")
+assert_contains "对账返回成功" "$RECON" '"code":0'
+assert_contains "对账平衡" "$RECON" '"balanced":true'
+assert_contains "预存差异为 0" "$RECON" '"depositDiff":0'
+
+echo "== 33. 预存门槛：低于门槛进常规余额并发通知 =="
+MIN_NOW=$(sql "SELECT min_amount FROM recharge_activity WHERE status=1 ORDER BY id DESC LIMIT 1")
+if [ "$MIN_NOW" -gt 0 ]; then
+  LOW_AMT=$((MIN_NOW / 2))
+  LOW_PHONE="139$(printf '%08d' $((SUFFIX + 13)))"
+  LOW_STORE=$(json_get "$(register "$LOW_PHONE" "低额预存")" data.storeId)
+  LOW_TOKEN=$(json_get "$(curl -s -X POST "$API/auth/pwd-login" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$LOW_PHONE\",\"password\":\"qq123456\"}")" data.token)
+  store_auth "$LOW_TOKEN" "低额预存" "370321199310300619" >/dev/null
+  curl -s -X POST "$ADMIN/purchase/proxy-join" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"storeId\":$LOW_STORE,\"levelId\":1,\"offlineMethod\":1,\"proofImages\":[\"p.png\"],\"idImages\":[\"i.png\"],\"agreementImages\":[\"a.png\"],\"remark\":\"E2E低额店开通\"}" >/dev/null
+  ACT_B4=$(sql "SELECT COALESCE(activity_balance,0) FROM wallet WHERE store_id=$LOW_STORE")
+  NORM_B4=$(sql "SELECT COALESCE(deposit_balance,0) FROM wallet WHERE store_id=$LOW_STORE")
+  curl -s -X POST "$ADMIN/purchase/offline-collect" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"storeId\":$LOW_STORE,\"bizType\":\"RECHARGE\",\"amount\":$LOW_AMT,\"offlineMethod\":1,\"remark\":\"E2E低额预存\"}" >/dev/null
+  ACT_AF=$(sql "SELECT COALESCE(activity_balance,0) FROM wallet WHERE store_id=$LOW_STORE")
+  NORM_AF=$(sql "SELECT COALESCE(deposit_balance,0) FROM wallet WHERE store_id=$LOW_STORE")
+  assert_eq "低额预存不进活动余额" "$ACT_B4" "$ACT_AF"
+  [ "$NORM_AF" -gt "$NORM_B4" ] && ok "低额预存进常规余额" || bad "低额预存进常规余额" "$NORM_B4→$NORM_AF"
+  LOW_ORDER_NO=$(sql "SELECT order_no FROM recharge_order WHERE store_id=$LOW_STORE ORDER BY id DESC LIMIT 1")
+  assert_eq "通知门店未达门槛（1 条）" "1" \
+    "$(sql "SELECT COUNT(*) FROM notice WHERE biz_type='GIFT_QUOTA' AND biz_no='$LOW_ORDER_NO' AND target_type=1 AND target_id=$LOW_STORE")"
+  assert_eq "通知管理员未达门槛（1 条）" "1" \
+    "$(sql "SELECT COUNT(*) FROM notice WHERE biz_type='GIFT_QUOTA' AND biz_no='$LOW_ORDER_NO' AND target_type=2")"
+else
+  ok "当前活动未设门槛，跳过本项"
+fi
+
+echo "== 34. 预存异常单不允许退款 =="
+ABN_R_ID=$(sql "SELECT id FROM recharge_order WHERE status=1 ORDER BY id DESC LIMIT 1")
+sql "UPDATE recharge_order SET status=3 WHERE id=$ABN_R_ID" >/dev/null
+ABN_R_REFUND=$(curl -s -X POST "$ADMIN/finance/abnormal-orders/RECHARGE/$ABN_R_ID/resolve" -H "$AH" \
+  -H 'Content-Type: application/json' -d '{"action":"REFUND","remark":"E2E 预存退款应被拒"}')
+assert_contains "预存异常单拒绝退款" "$ABN_R_REFUND" "预存金额不支持退款"
+sql "UPDATE recharge_order SET status=1 WHERE id=$ABN_R_ID" >/dev/null
 
 echo
 echo "==================== 结果 ===================="
