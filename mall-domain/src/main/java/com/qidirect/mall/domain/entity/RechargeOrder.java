@@ -28,9 +28,6 @@ public class RechargeOrder {
 
     private Long levelId;
 
-    /** 活动额度匹配档位 */
-    private Long giftLevelId;
-
     private Long amount;
 
     /** 0 待支付 1 已支付 2 已取消 3 异常 4 已退款 */

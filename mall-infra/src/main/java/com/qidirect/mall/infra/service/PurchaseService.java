@@ -35,6 +35,7 @@ import com.qidirect.mall.infra.mapper.RechargeActivityTierMapper;
 import com.qidirect.mall.infra.mapper.RechargeOrderMapper;
 import com.qidirect.mall.infra.mapper.StoreEventMapper;
 import com.qidirect.mall.infra.mapper.StoreLevelLogMapper;
+import com.qidirect.mall.infra.mapper.StoreLevelMapper;
 import com.qidirect.mall.infra.mapper.StoreMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +77,7 @@ public class PurchaseService {
     private static final String SIGN_KEY = "purchase:sign:";
 
     private final StoreMapper storeMapper;
+    private final StoreLevelMapper storeLevelMapper;
     private final JoinOrderMapper joinOrderMapper;
     private final RechargeOrderMapper rechargeOrderMapper;
     private final PaymentMapper paymentMapper;
@@ -92,7 +94,6 @@ public class PurchaseService {
     private final CommissionService commissionService;
     private final PerformanceService performanceService;
     private final OrderService orderService;
-    private final GiftQuotaService giftQuotaService;
     private final SysConfigService sysConfigService;
     private final NoticeService noticeService;
     private final StringRedisTemplate redisTemplate;
@@ -638,6 +639,65 @@ public class PurchaseService {
         performanceService.record(performanceBiz, order.getOrderNo(), store.getId(), order.getAmount(), paidAt);
     }
 
+    /**
+     * 判断预存是否可入活动余额（享买赠）。返回 null 表示可以，否则返回不享买赠的原因。
+     * 条件：活动生效中 + 活动已配置该档位 + 档位开启买赠 + 金额达到门槛。
+     * 异常单补开通同样复用此判断，保证入账账户与正常预存一致。
+     */
+    public String activityMissReason(RechargeOrder order, LocalDateTime paidAt) {
+        LocalDateTime receivedAt = paidAt == null ? LocalDateTime.now() : paidAt;
+        RechargeActivity activity = rechargeActivityMapper.selectOne(
+                Wrappers.<RechargeActivity>lambdaQuery()
+                        .eq(RechargeActivity::getStatus, 1)
+                        .and(w -> w.isNull(RechargeActivity::getStartTime)
+                                .or().le(RechargeActivity::getStartTime, receivedAt))
+                        .and(w -> w.isNull(RechargeActivity::getEndTime)
+                                .or().ge(RechargeActivity::getEndTime, receivedAt))
+                        .orderByDesc(RechargeActivity::getStartTime)
+                        .last("limit 1"));
+        if (activity == null) {
+            return "当前不在订货会活动期内，本次预存计入常规余额，不享买赠";
+        }
+        Long levelId = order.getLevelId();
+        if (levelId == null || levelId <= 0) {
+            return "门店尚未开通档位，本次预存计入常规余额，不享买赠";
+        }
+        RechargeActivityTier tier = rechargeActivityTierMapper.selectOne(
+                Wrappers.<RechargeActivityTier>lambdaQuery()
+                        .eq(RechargeActivityTier::getActivityId, activity.getId())
+                        .eq(RechargeActivityTier::getLevelId, levelId)
+                        .last("limit 1"));
+        if (tier == null) {
+            return "活动「" + activity.getTitle() + "」未配置该门店当前档位，本次预存计入常规余额，不享买赠";
+        }
+        StoreLevel level = storeLevelMapper.selectById(levelId);
+        if (level == null || level.getHasGift() == null || level.getHasGift() != 1) {
+            return "门店所属档位未开启买赠权益，本次预存计入常规余额，不享买赠";
+        }
+        long required = tier.getRequiredAmount() == null || tier.getRequiredAmount() <= 0
+                ? (level.getFee() == null ? 0L : level.getFee())
+                : tier.getRequiredAmount();
+        if (order.getAmount() == null || order.getAmount() < required) {
+            return "预存金额未达到活动门槛（需 " + (required / 100) + " 元），本次预存计入常规余额，不享买赠";
+        }
+        return null;
+    }
+
+    /**
+     * 预存已入账但未进活动余额时，给门店和后台各留一条通知，避免门店交钱后查不到原因。
+     */
+    private void notifyActivityMissed(RechargeOrder order, String reason) {
+        try {
+            String content = "预存单 " + order.getOrderNo() + " 已入账 "
+                    + (order.getAmount() / 100) + " 元：" + reason;
+            noticeService.notifyStore(order.getStoreId(), "本次预存不享买赠", content,
+                    "GIFT_QUOTA", order.getOrderNo(), null);
+            noticeService.notifyAdmins("本次预存不享买赠", content, "GIFT_QUOTA", order.getOrderNo());
+        } catch (Exception e) {
+            log.warn("预存未享买赠通知发送失败：orderNo={} err={}", order.getOrderNo(), e.toString());
+        }
+    }
+
     private void applyRechargePaid(Payment payment, PaidContext context) {
         RechargeOrder order = rechargeOrderMapper.selectById(payment.getBizId());
         if (order == null) {
@@ -662,11 +722,14 @@ public class PurchaseService {
 
         WalletBizType walletBiz = context.source() == WalletSource.OFFLINE
                 ? WalletBizType.OFFLINE : WalletBizType.RECHARGE;
-        // 活动期内预存入「活动余额」，其外入「常规余额」
-        boolean inActivity = rechargeActivityService.active() != null;
+        // 活动期内且满足活动门槛的预存才入「活动余额」（享买赠），否则入「常规余额」
+        String missReason = activityMissReason(order, paidAt);
+        boolean inActivity = missReason == null;
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
                 context.source(), context.proofImages(), context.operatorId(), context.remark(), inActivity);
-        giftQuotaService.grantForRecharge(order, paidAt);
+        if (missReason != null) {
+            notifyActivityMissed(order, missReason);
+        }
 
         String title = context.source() == WalletSource.OFFLINE ? "线下收款预存" : "预存成功";
         String eventType = context.source() == WalletSource.OFFLINE

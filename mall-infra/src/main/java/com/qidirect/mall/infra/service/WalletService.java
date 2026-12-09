@@ -50,6 +50,14 @@ public class WalletService {
     }
 
     public PageResult<WalletLogVO> logs(Long storeId, Integer account, long page, long size) {
+        return logs(storeId, account, null, page, size);
+    }
+
+    /**
+     * 预存流水查询。balanceType 为 1 时只看活动余额，0 只看常规余额，null 不限。
+     */
+    public PageResult<WalletLogVO> logs(Long storeId, Integer account, Integer balanceType,
+                                        long page, long size) {
         if (account != null && WalletAccount.of(account) == null) {
             throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "账户类型不正确");
         }
@@ -58,6 +66,7 @@ public class WalletService {
         LambdaQueryWrapper<WalletLog> query = Wrappers.<WalletLog>lambdaQuery()
                 .eq(WalletLog::getStoreId, storeId)
                 .eq(account != null, WalletLog::getAccount, account)
+                .eq(balanceType != null, WalletLog::getBalanceType, balanceType)
                 .orderByDesc(WalletLog::getCreatedAt)
                 .orderByDesc(WalletLog::getId);
         IPage<WalletLog> result = walletLogMapper.selectPage(new Page<>(current, pageSize), query);

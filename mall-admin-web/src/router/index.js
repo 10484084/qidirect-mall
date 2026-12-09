@@ -81,10 +81,10 @@ export const menuRoutes = [
         meta: { title: '订货会活动', perm: ['purchase:collect'], icon: 'Calendar' }
       },
       {
-        path: 'gift-quotas',
-        name: 'gift-quotas',
+        path: 'activity-balance',
+        name: 'activity-balance',
         component: () => import('../views/trade/GiftQuotaView.vue'),
-        meta: { title: '买赠额度', perm: ['finance:wallet'], icon: 'Present' }
+        meta: { title: '活动余额明细', perm: ['finance:wallet'], icon: 'Present' }
       },
       {
         path: 'wallet-adjust',

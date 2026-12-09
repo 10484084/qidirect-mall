@@ -98,7 +98,7 @@ async function toggleStatus(row) {
   const enabled = row.status !== 1;
   try {
     await ElMessageBox.confirm(
-      enabled ? '启用后，活动期内预存将开始生成买赠额度，确认启用？' : '停用后不再生成新额度，已有额度仍有效，确认停用？',
+      enabled ? '启用后，活动期内达到门槛的预存将计入活动余额并享买赠，确认启用？' : '停用后预存将计入常规余额、不享买赠，已有活动余额仍有效，确认停用？',
       '提示'
     );
   } catch {
@@ -144,7 +144,7 @@ function phaseMeta(phase) {
       type="info"
       :closable="false"
       show-icon
-      title="系统只有这一个订货会活动，需要调整就点「编辑活动」直接改。活动期内预存会生成买赠额度并计入活动余额，活动外预存计入常规余额。额度永久有效，取消订单可退回。"
+      title="系统只有这一个订货会活动，需要调整就点「编辑活动」直接改。活动期内达到门槛的预存计入活动余额，活动余额只要有余即享买赠；活动外预存计入常规余额，不参与买赠。"
       class="mb16"
     />
 

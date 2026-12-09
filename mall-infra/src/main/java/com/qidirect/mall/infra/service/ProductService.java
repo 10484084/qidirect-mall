@@ -61,7 +61,6 @@ public class ProductService {
     private final CartItemMapper cartItemMapper;
     private final GiftRuleMapper giftRuleMapper;
     private final GiftRuleService giftRuleService;
-    private final GiftQuotaService giftQuotaService;
     private final StoreGuard storeGuard;
 
     // ---------------- 后台 ----------------
@@ -130,8 +129,7 @@ public class ProductService {
                 .orderByDesc(Product::getRecommend)
                 .orderByAsc(Product::getSort)
                 .orderByDesc(Product::getId));
-        Long quotaLevel = giftQuotaService.firstQuotaLevel(storeId);
-        return products.stream().map(product -> toStoreVO(store, product, quotaLevel)).toList();
+        return products.stream().map(product -> toStoreVO(store, product)).toList();
     }
 
     public StoreProductVO storeDetail(Long storeId, Long productId) {
@@ -143,7 +141,7 @@ public class ProductService {
         if (!Objects.equals(product.getStatus(), 1)) {
             throw new BizException(ErrorCode.PRODUCT_OFF_SHELF);
         }
-        return toStoreVO(store, product, giftQuotaService.firstQuotaLevel(storeId));
+        return toStoreVO(store, product);
     }
 
     /**
@@ -159,11 +157,7 @@ public class ProductService {
         if (sku == null || !Objects.equals(sku.getProductId(), productId)) {
             throw new BizException(ErrorCode.SKU_NOT_FOUND);
         }
-        Long quotaLevel = giftQuotaService.firstQuotaLevel(store.getId());
-        if (quotaLevel == null) {
-            return List.of();
-        }
-        return giftRuleService.calculateGiftsByLevel(quotaLevel,
+        return giftRuleService.calculateGifts(store,
                 Map.of(productId, sku.getFactor() * Math.max(qty, 1)));
     }
 
@@ -297,7 +291,7 @@ public class ProductService {
                 product.getSort(), skuVOs);
     }
 
-    private StoreProductVO toStoreVO(Store store, Product product, Long quotaLevel) {
+    private StoreProductVO toStoreVO(Store store, Product product) {
         List<ProductSku> skus = productSkuMapper.selectList(Wrappers.<ProductSku>lambdaQuery()
                 .eq(ProductSku::getProductId, product.getId())
                 .orderByAsc(ProductSku::getSort)
@@ -326,7 +320,7 @@ public class ProductService {
                 product.getCover(), parseImages(product.getImages()), product.getDescription(),
                 product.getV3GiftEnabled(), product.getRecommend(), product.getStatus(),
                 product.getSort(), store.getLevelId(), minPrice, purchasable, skuVOs,
-                giftRuleService.visibleRule(quotaLevel, product));
+                giftRuleService.visibleRule(product));
     }
 
     private List<String> parseImages(String images) {

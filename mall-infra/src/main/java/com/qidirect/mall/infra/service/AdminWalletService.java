@@ -23,7 +23,6 @@ public class AdminWalletService {
 
     private final WalletService walletService;
     private final StoreGuard storeGuard;
-    private final GiftQuotaService giftQuotaService;
 
     @Transactional
     public long adjust(BalanceAdjustRequest request) {
@@ -47,12 +46,6 @@ public class AdminWalletService {
         if (delta > 0) {
             return walletService.creditDeposit(request.storeId(), delta, WalletBizType.ADJUST, null,
                     WalletSource.MANUAL, proofImages, adminId, remark);
-        }
-        long balance = walletService.getWallet(request.storeId()).depositBalance();
-        long quotaRemaining = giftQuotaService.remainingAmount(request.storeId());
-        if (balance + delta < quotaRemaining) {
-            throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
-                    "扣减后预存余额将低于活动可赠额度，请先作废相应额度");
         }
         return walletService.deductDeposit(request.storeId(), -delta, WalletBizType.ADJUST, null,
                 WalletSource.MANUAL, proofImages, adminId, remark);

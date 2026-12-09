@@ -79,31 +79,22 @@ public class GiftRuleService {
     }
 
     /**
-     * 门店端可见的买赠规则：仅活动额度所属档位、商品开启 V3 买赠且规则处于启用有效期内。
+     * 门店端可见的买赠规则：商品开启 V3 买赠且规则处于启用有效期内。买赠已去档位化。
      */
-    public GiftRuleVO visibleRule(Long levelId, Product product) {
+    public GiftRuleVO visibleRule(Product product) {
         if (!Objects.equals(product.getV3GiftEnabled(), 1)) {
             return null;
         }
-        GiftRule rule = activeRule(product.getId(), levelId, LocalDateTime.now());
+        GiftRule rule = activeRule(product.getId(), LocalDateTime.now());
         return rule == null ? null : toVO(rule);
     }
 
     /**
      * 结算赠品计算。productBottles 为按商品汇总的实付瓶数（已按 factor 折算）。
+     * 买赠规则全局统一，不区分档位。
      */
     public List<GiftRewardVO> calculateGifts(Store store, Map<Long, Integer> productBottles) {
         if (!giftAllowed(store) || productBottles == null || productBottles.isEmpty()) {
-            return List.of();
-        }
-        return calculateGiftsByLevel(store.getLevelId(), productBottles);
-    }
-
-    /**
-     * 按指定活动档位计算赠品：订货会额度归属哪个档位，就按哪个档位的规则送。
-     */
-    public List<GiftRewardVO> calculateGiftsByLevel(Long levelId, Map<Long, Integer> productBottles) {
-        if (productBottles == null || productBottles.isEmpty()) {
             return List.of();
         }
         LocalDateTime now = LocalDateTime.now();
@@ -117,7 +108,7 @@ public class GiftRuleService {
             if (product == null || !Objects.equals(product.getV3GiftEnabled(), 1)) {
                 continue;
             }
-            List<GiftRule> rules = activeRules(product.getId(), levelId, now);
+            List<GiftRule> rules = activeRules(product.getId(), now);
             if (rules.isEmpty()) {
                 continue;
             }
@@ -213,7 +204,7 @@ public class GiftRuleService {
     /**
      * 买赠规则已改为全局配置：不再区分档位，所有门店统一使用 level_id=0 的规则。
      */
-    private List<GiftRule> activeRules(Long productId, Long levelId, LocalDateTime now) {
+    private List<GiftRule> activeRules(Long productId, LocalDateTime now) {
         return giftRuleMapper.selectList(Wrappers.<GiftRule>lambdaQuery()
                         .eq(GiftRule::getProductId, productId)
                         .eq(GiftRule::getEnabled, 1)
@@ -224,8 +215,8 @@ public class GiftRuleService {
                 .toList();
     }
 
-    private GiftRule activeRule(Long productId, Long levelId, LocalDateTime now) {
-        List<GiftRule> rules = activeRules(productId, levelId, now);
+    private GiftRule activeRule(Long productId, LocalDateTime now) {
+        List<GiftRule> rules = activeRules(productId, now);
         return rules.isEmpty() ? null : rules.get(0);
     }
 

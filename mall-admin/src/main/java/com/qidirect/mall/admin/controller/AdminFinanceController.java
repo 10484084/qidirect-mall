@@ -42,12 +42,13 @@ public class AdminFinanceController {
     public ApiResponse<PageResult<AdminWalletLogVO>> walletLogs(
             @RequestParam(required = false) Long storeId,
             @RequestParam(required = false) Integer account,
+            @RequestParam(required = false) Integer balanceType,
             @RequestParam(required = false) String bizType,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startTime,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endTime,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return ApiResponse.ok(adminFinanceQueryService.walletLogs(storeId, account, bizType,
+        return ApiResponse.ok(adminFinanceQueryService.walletLogs(storeId, account, balanceType, bizType,
                 startTime, endTime, page, size));
     }
 

@@ -42,7 +42,6 @@ public class OrderCancelService {
     private final OrderInfoMapper orderInfoMapper;
     private final PaymentMapper paymentMapper;
     private final WalletService walletService;
-    private final GiftQuotaService giftQuotaService;
     private final PaymentGateway paymentGateway;
     private final TransactionTemplate transactionTemplate;
 
@@ -197,7 +196,6 @@ public class OrderCancelService {
                         order.getActivityPaidAmount() == null ? 0L : order.getActivityPaidAmount(),
                         order.getNormalPaidAmount() == null ? 0L : order.getNormalPaidAmount(),
                         order.getOrderNo());
-                giftQuotaService.restore(order.getOrderNo());
             }
             if (onlineAmount > 0) {
                 paymentMapper.update(null, Wrappers.<Payment>lambdaUpdate()

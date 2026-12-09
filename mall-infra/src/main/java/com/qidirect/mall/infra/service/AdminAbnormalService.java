@@ -78,7 +78,7 @@ public class AdminAbnormalService {
     private final WalletService walletService;
     private final CommissionService commissionService;
     private final PerformanceService performanceService;
-    private final GiftQuotaService giftQuotaService;
+    private final PurchaseService purchaseService;
     private final PaymentGateway paymentGateway;
 
     public PageResult<AbnormalOrderVO> page(String type, long page, long size) {
@@ -266,9 +266,10 @@ public class AdminAbnormalService {
         boolean offline = payment.getChannel() != null && payment.getChannel() == 3;
         WalletBizType walletBiz = offline ? WalletBizType.OFFLINE : WalletBizType.RECHARGE;
 
+        // 与原预存一致：满足活动条件的补开通计入活动余额（享买赠），否则计常规余额
+        boolean inActivity = purchaseService.activityMissReason(order, paidAt) == null;
         walletService.creditDeposit(store.getId(), order.getAmount(), walletBiz, order.getOrderNo(),
-                WalletSource.MANUAL, proofJson(request), adminId, remark(request));
-        giftQuotaService.grantForRechargeOnReopen(order, paidAt);
+                WalletSource.MANUAL, proofJson(request), adminId, remark(request), inActivity);
         Long levelId = store.getLevelId() == null ? 0L : store.getLevelId();
         insertLevelLog(store.getId(), levelId, levelId, walletBiz.name(), order.getOrderNo(),
                 order.getAmount());

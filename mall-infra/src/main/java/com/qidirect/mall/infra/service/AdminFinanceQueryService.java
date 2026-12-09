@@ -39,14 +39,15 @@ public class AdminFinanceQueryService {
     private final PaymentNotifyLogMapper paymentNotifyLogMapper;
     private final StoreMapper storeMapper;
 
-    public PageResult<AdminWalletLogVO> walletLogs(Long storeId, Integer account, String bizType,
-                                                   LocalDateTime startTime, LocalDateTime endTime,
-                                                   long page, long size) {
+    public PageResult<AdminWalletLogVO> walletLogs(Long storeId, Integer account, Integer balanceType,
+                                                   String bizType, LocalDateTime startTime,
+                                                   LocalDateTime endTime, long page, long size) {
         long current = Math.max(page, 1);
         long pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         LambdaQueryWrapper<WalletLog> query = Wrappers.<WalletLog>lambdaQuery()
                 .eq(storeId != null, WalletLog::getStoreId, storeId)
                 .eq(account != null, WalletLog::getAccount, account)
+                .eq(balanceType != null, WalletLog::getBalanceType, balanceType)
                 .eq(StrUtil.isNotBlank(bizType), WalletLog::getBizType, StrUtil.trimToEmpty(bizType))
                 .ge(startTime != null, WalletLog::getCreatedAt, startTime)
                 .le(endTime != null, WalletLog::getCreatedAt, endTime)
@@ -58,7 +59,8 @@ public class AdminFinanceQueryService {
         List<AdminWalletLogVO> records = result.getRecords().stream()
                 .map(log -> new AdminWalletLogVO(log.getId(), log.getStoreId(),
                         storeNames.getOrDefault(log.getStoreId(), ""), log.getAccount(),
-                        log.getBizType(), log.getDirection(), log.getAmount(), log.getBalanceAfter(),
+                        log.getBalanceType(), log.getBizType(), log.getDirection(), log.getAmount(),
+                        log.getBalanceAfter(),
                         log.getBizNo(), log.getSource(), log.getProofImages(), log.getOperatorId(),
                         log.getRemark(), log.getCreatedAt()))
                 .toList();

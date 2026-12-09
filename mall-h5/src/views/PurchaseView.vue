@@ -26,19 +26,8 @@
           {{ formatTime(activity.startTime) }} 至 {{ formatTime(activity.endTime) }}
         </div>
         <div class="muted small mt-8">
-          活动期内预存即可获得买赠额度，额度永久有效；活动期外预存、新加盟定档费、升级补差不参与买赠。
+          活动期内达到门槛的预存计入活动余额，活动余额只要有余即享买赠；活动期外预存、新加盟定档费、升级补差计入常规余额，不参与买赠。
         </div>
-      </div>
-
-      <div v-if="quotaSummary.length" class="card">
-        <div class="card-title">我的买赠额度</div>
-        <div class="quota-list">
-          <div v-for="item in quotaSummary" :key="item.levelId" class="quota-item">
-            <span>{{ item.levelName }}剩余可赠</span>
-            <span class="money">¥{{ fenToYuan(item.remainingAmount) }}</span>
-          </div>
-        </div>
-        <div class="muted small mt-8">下单使用预存时优先核销活动额度，按额度所属档位享受满赠。</div>
       </div>
 
       <div class="card">
@@ -102,7 +91,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showDialog, showToast } from 'vant';
-import { purchaseApi, giftQuotaApi } from '../api';
+import { purchaseApi } from '../api';
 import { useUserStore } from '../stores/user';
 import { actionText, fenToYuan, formatTime } from '../utils/format';
 import { assertPayAllowed } from '../utils/pay';
@@ -112,7 +101,6 @@ const user = useUserStore();
 
 const options = ref([]);
 const activity = ref(null);
-const quotaSummary = ref([]);
 const agreement = ref({});
 const agreementVisible = ref(false);
 const selectedLevelId = ref(null);
@@ -127,16 +115,14 @@ const currentOption = computed(() => options.value.find((item) => item.levelId =
 onMounted(async () => {
   try {
     if (!user.profile) await user.loadProfile();
-    const [optionData, agreementData, activityData, quotaData] = await Promise.all([
+    const [optionData, agreementData, activityData] = await Promise.all([
       purchaseApi.options(),
       purchaseApi.agreement().catch(() => ({})),
-      purchaseApi.activity().catch(() => null),
-      giftQuotaApi.summary().catch(() => [])
+      purchaseApi.activity().catch(() => null)
     ]);
     options.value = optionData || [];
     agreement.value = agreementData || {};
     activity.value = activityData || null;
-    quotaSummary.value = quotaData || [];
     const first = options.value[0];
     if (first) selectedLevelId.value = first.levelId;
   } catch (e) {
@@ -218,18 +204,6 @@ async function submit() {
   font-size: 16px;
   font-weight: 600;
   margin-top: 6px;
-}
-
-.quota-list {
-  border-top: 1px dashed #f0d7ca;
-  padding-top: 8px;
-}
-
-.quota-item {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  padding: 3px 0;
 }
 
 .source-list {

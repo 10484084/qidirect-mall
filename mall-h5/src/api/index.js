@@ -27,9 +27,6 @@ export const purchaseApi = {
   create: (data) => post('/purchase/orders', data)
 };
 
-export const giftQuotaApi = {
-  summary: () => get('/gift-quotas')
-};
 
 export const productApi = {
   categories: () => get('/product-categories'),
