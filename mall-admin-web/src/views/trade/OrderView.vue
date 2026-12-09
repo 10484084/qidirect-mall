@@ -202,6 +202,9 @@ onMounted(load);
           <el-descriptions-item label="订单金额">¥{{ fen2yuan(current.totalAmount) }}</el-descriptions-item>
           <el-descriptions-item label="预存抵扣 / 在线支付">
             ¥{{ fen2yuan(current.depositAmount) }} / ¥{{ fen2yuan(current.onlineAmount) }}
+            <span v-if="current.activityPaidAmount || current.normalPaidAmount" class="pay-detail">
+              （活动 ¥{{ fen2yuan(current.activityPaidAmount) }} + 常规 ¥{{ fen2yuan(current.normalPaidAmount) }}）
+            </span>
           </el-descriptions-item>
           <el-descriptions-item label="收货人">
             {{ current.receiverName }} {{ current.receiverPhone }}
@@ -291,5 +294,10 @@ onMounted(load);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pay-detail {
+  color: #909aab;
+  font-size: 12px;
 }
 </style>

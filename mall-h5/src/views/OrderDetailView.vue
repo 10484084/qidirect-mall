@@ -28,8 +28,11 @@
           <div class="card-title">金额</div>
           <div class="amount-line"><span class="muted">商品合计</span><span>¥{{ fenToYuan(order.totalAmount) }}</span></div>
           <div class="amount-line"><span class="muted">预存抵扣</span><span>-¥{{ fenToYuan(order.depositAmount) }}</span></div>
-          <div v-if="order.activityPaidAmount > 0" class="amount-line">
-            <span class="muted">其中活动额度</span><span>-¥{{ fenToYuan(order.activityPaidAmount) }}</span>
+          <div v-if="order.activityPaidAmount > 0" class="amount-line sub">
+            <span class="muted">其中活动余额</span><span>-¥{{ fenToYuan(order.activityPaidAmount) }}</span>
+          </div>
+          <div v-if="order.normalPaidAmount > 0" class="amount-line sub">
+            <span class="muted">其中常规余额</span><span>-¥{{ fenToYuan(order.normalPaidAmount) }}</span>
           </div>
           <div class="amount-line"><span class="muted">微信支付</span><span class="money">{{ fenToYuan(order.onlineAmount) }}</span></div>
         </div>
@@ -236,6 +239,12 @@ async function confirm() {
   justify-content: space-between;
   font-size: 13px;
   padding: 4px 0;
+}
+
+.amount-line.sub {
+  padding-left: 14px;
+  font-size: 12px;
+  color: #7a8597;
 }
 
 .kv {

@@ -38,12 +38,40 @@
           <span class="money">{{ fenToYuan(item.amount) }}</span>
         </div>
 
-        <div v-if="giftLines.length" class="gift-box">
+        <div v-if="giftLines.length && giftEligible" class="gift-box">
           <div class="gift-title">预计赠品（以实际结算为准，随主货发出，不计金额）</div>
           <div v-for="(gift, index) in giftLines" :key="index" class="gift-line">
             {{ gift.productName }} · {{ gift.specName }} × {{ gift.qty }} 瓶
             <span class="tag-gift">赠品</span>
           </div>
+        </div>
+        <div v-else-if="giftLines.length && !giftEligible" class="gift-box gift-box--off">
+          <div class="gift-title gift-title--off">本单不享赠品</div>
+          <div class="gift-off-desc">
+            若全额使用活动余额支付，本单预计可获赠
+            {{ giftLines.map((g) => `${g.productName} ${g.qty} 瓶`).join('、') }}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">支付方式</div>
+        <div class="pay-switch">
+          <div class="switch-row">
+            <div class="switch-info">
+              <div class="switch-name">活动余额</div>
+              <div class="muted small">可用 ¥{{ fenToYuan(activityBalance) }}</div>
+            </div>
+            <van-switch v-model="useActivity" size="20" :disabled="activityBalance <= 0" />
+          </div>
+          <div class="switch-row">
+            <div class="switch-info">
+              <div class="switch-name">常规余额</div>
+              <div class="muted small">可用 ¥{{ fenToYuan(depositBalance) }}</div>
+            </div>
+            <van-switch v-model="useNormal" size="20" :disabled="depositBalance <= 0" />
+          </div>
+          <div class="pay-hint">按「活动余额 → 常规余额 → 微信支付」顺序抵扣，不足部分自动走微信支付</div>
         </div>
       </div>
 
@@ -117,9 +145,14 @@ const form = reactive({
 });
 
 const totalAmount = computed(() => items.value.reduce((sum, item) => sum + (item.amount || 0), 0));
-// 按顺序抵扣：活动余额 → 常规余额 → 微信支付
-const fromActivity = computed(() => Math.min(totalAmount.value, activityBalance.value));
+// 支付开关：门店分别选择是否动用活动余额、常规余额；勾选后按「活动 → 常规 → 微信」顺序抵扣
+const useActivity = ref(true);
+const useNormal = ref(true);
+const fromActivity = computed(() =>
+  useActivity.value ? Math.min(totalAmount.value, activityBalance.value) : 0
+);
 const fromNormal = computed(() => {
+  if (!useNormal.value) return 0;
   const remain = totalAmount.value - fromActivity.value;
   return Math.min(remain, depositBalance.value);
 });
@@ -134,7 +167,20 @@ const deductTipText = computed(() => {
     return '本单全额使用活动余额支付，享受买赠';
   }
   if (fromActivity.value > 0) {
-    return '本单动用了常规余额或在线支付，不享受买赠；改用活动余额全额支付可享赠品';
+    // 活动余额已用满仍不够：说明余额本身覆盖不了本单
+    if (fromActivity.value >= activityBalance.value) {
+      const gap = totalAmount.value - fromActivity.value;
+      const parts = [];
+      if (fromNormal.value > 0) parts.push('常规余额');
+      if (onlineAmount.value > 0) parts.push('微信支付');
+      const payer = parts.length ? parts.join('、') : '其他方式';
+      return `活动余额不足 ¥${fenToYuan(gap)}，本单由${payer}补足，不享受买赠`;
+    }
+    // 活动余额够但关掉了常规/活动开关，或动用了常规余额
+    return '本单未全额使用活动余额支付，不享受买赠；仅使用活动余额全额支付可享赠品';
+  }
+  if (useActivity.value === false && activityBalance.value > 0) {
+    return '本单未使用活动余额，不享受买赠；开启活动余额并全额支付可享赠品';
   }
   return '本单未使用活动余额，不享受买赠';
 });
@@ -221,7 +267,8 @@ async function submit() {
       receiverName: form.receiverName.trim(),
       receiverPhone: form.receiverPhone.trim(),
       receiverAddr: form.receiverAddr.trim(),
-      useDeposit: true
+      useActivityBalance: useActivity.value,
+      useNormalBalance: useNormal.value
     });
     cart.refresh().catch(() => {});
     if (order.payNo) {
@@ -339,6 +386,55 @@ async function submit() {
 .gift-line {
   font-size: 13px;
   padding: 2px 0;
+}
+
+.gift-box--off {
+  background: #f6f7f9;
+}
+
+.gift-title--off {
+  color: #909aab;
+}
+
+.gift-off-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7a8597;
+}
+
+.pay-switch {
+  padding: 2px 0;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #f4f5f7;
+}
+
+.switch-row:last-of-type {
+  border-bottom: none;
+}
+
+.switch-info {
+  min-width: 0;
+}
+
+.switch-name {
+  font-size: 14px;
+  color: var(--text-1, #1f2733);
+}
+
+.pay-hint {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f4f6f8;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5b6b7d;
 }
 
 .amount-lines {

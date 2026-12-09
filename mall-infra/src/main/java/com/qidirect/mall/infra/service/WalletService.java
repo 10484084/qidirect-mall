@@ -120,19 +120,28 @@ public class WalletService {
     }
 
     /**
-     * 下单扣预存：优先扣活动余额，不足部分扣常规余额。返回各账户实际扣减明细。
+     * 下单扣预存：按调用方指定的活动/常规金额分别扣减，不再内部重算。
+     * 调用方（OrderService）已经按门店勾选的支付开关算好明细，这里必须原样执行，
+     * 否则会出现「订单标记活动余额支付、实际却从常规余额扣」的账实不符。
      */
     @Transactional
-    public DepositDeduct deductDepositForOrderCombined(Long storeId, long amount, String orderNo) {
-        requirePositive(amount);
+    public DepositDeduct deductDepositForOrderCombined(Long storeId, long fromActivity, long fromNormal,
+                                                      String orderNo) {
+        if (fromActivity < 0 || fromNormal < 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR.getCode(), "扣款金额不能为负");
+        }
+        long amount = fromActivity + fromNormal;
+        if (amount <= 0) {
+            return new DepositDeduct(0L, 0L, 0L);
+        }
         Wallet wallet = lockWallet(storeId);
         long normal = wallet.getDepositBalance() == null ? 0L : wallet.getDepositBalance();
         long act = wallet.getActivityBalance() == null ? 0L : wallet.getActivityBalance();
-        long fromActivity = Math.min(amount, act);
-        long fromNormal = Math.min(amount - fromActivity, normal);
-        long deducted = fromActivity + fromNormal;
-        if (deducted <= 0) {
-            return new DepositDeduct(0L, 0L, 0L);
+        if (fromActivity > act) {
+            throw new BizException(ErrorCode.WALLET_BALANCE_NOT_ENOUGH.getCode(), "活动余额不足");
+        }
+        if (fromNormal > normal) {
+            throw new BizException(ErrorCode.WALLET_BALANCE_NOT_ENOUGH.getCode(), "常规余额不足");
         }
         // 幂等：已扣过直接返回
         if (duplicated(storeId, WalletBizType.ORDER_BALANCE, orderNo)) {
@@ -149,7 +158,7 @@ public class WalletService {
             insertLog(storeId, WalletAccount.DEPOSIT, WalletBizType.ORDER_BALANCE, WalletDirection.OUT,
                     fromNormal, newNormal, orderNo, WalletSource.ONLINE, null, 0L, "订单常规余额抵扣", 0);
         }
-        return new DepositDeduct(fromActivity, fromNormal, deducted);
+        return new DepositDeduct(fromActivity, fromNormal, amount);
     }
 
     /**

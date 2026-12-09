@@ -135,14 +135,18 @@ public class OrderService {
             totalAmount += levelPrice.getPrice() * cartItem.getQty();
             productBottles.merge(product.getId(), sku.getFactor() * cartItem.getQty(), Integer::sum);
         }
-        // 预存余额：优先扣活动余额，不足部分扣常规余额。
+        // 预存余额：门店可分别开关活动余额与常规余额，勾选后按「活动 → 常规」顺序抵扣。
         // 买赠只认「纯活动余额支付」：一旦动用到常规余额或微信支付，整单不享赠品。
         long activityAvailable = 0L;
         long normalAvailable = 0L;
-        if (request.depositEnabled() && totalAmount > 0) {
+        if (totalAmount > 0) {
             var wallet = walletService.getWallet(storeId);
-            activityAvailable = wallet.activityBalance();
-            normalAvailable = wallet.depositBalance();
+            if (request.activityEnabled()) {
+                activityAvailable = wallet.activityBalance();
+            }
+            if (request.normalEnabled()) {
+                normalAvailable = wallet.depositBalance();
+            }
         }
         long fromActivity = Math.min(totalAmount, activityAvailable);
         long remaining = totalAmount - fromActivity;
@@ -155,8 +159,9 @@ public class OrderService {
         String orderNo = newNo("O");
 
         // 先扣余额再核销活动额度，保证额度核销与余额扣减在同一事务内完成。
+        // 必须把已算好的活动/常规明细传下去，避免下游按「活动优先」重算导致账实不符。
         if (depositAmount > 0) {
-            walletService.deductDepositForOrderCombined(storeId, depositAmount, orderNo);
+            walletService.deductDepositForOrderCombined(storeId, fromActivity, fromNormal, orderNo);
         }
         GiftQuotaService.QuotaConsumption consumption =
                 giftEligible
@@ -595,7 +600,7 @@ public class OrderService {
                 store == null ? null : StrUtil.blankToDefault(store.getName(), store.getNickname()),
                 store == null ? null : store.getPhone(),
                 order.getTotalAmount(), order.getDepositAmount(), order.getOnlineAmount(),
-                order.getActivityPaidAmount(), order.getStatus(),
+                order.getActivityPaidAmount(), order.getNormalPaidAmount(), order.getStatus(),
                 order.getReceiverName(), order.getReceiverPhone(), order.getReceiverAddr(),
                 order.getShipType(), order.getShipCompany(), order.getShipNo(),
                 parseImages(order.getShipImages()), order.getShipRemark(), order.getPayTime(),
@@ -629,7 +634,12 @@ public class OrderService {
             Map<Long, Integer> eligibleBottles = new LinkedHashMap<>();
             for (Map.Entry<Long, Integer> bottleEntry : productBottles.entrySet()) {
                 int bottles = bottleEntry.getValue() == null ? 0 : bottleEntry.getValue();
-                int eligible = (int) ((long) bottles * levelPaid / totalAmount);
+                // 全额活动余额付清时整单瓶数全部达标；任何非全额支付都已在上游被拦掉，
+                // 这里不再按额度核销额折算，避免额度不足把瓶数打折导致赠品归零。
+                int eligible = bottles;
+                if (levelPaid < totalAmount) {
+                    eligible = (int) ((long) bottles * levelPaid / totalAmount);
+                }
                 if (eligible > 0) {
                     eligibleBottles.put(bottleEntry.getKey(), eligible);
                 }
