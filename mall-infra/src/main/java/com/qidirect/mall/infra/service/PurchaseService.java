@@ -646,9 +646,12 @@ public class PurchaseService {
     }
 
     /**
-     * 判断预存是否可入活动余额（享买赠）。返回 null 表示可以，否则返回不享买赠的原因。
-     * 条件：活动生效中 + 活动已配置该档位 + 档位开启买赠 + 金额达到门槛。
-     * 异常单补开通同样复用此判断，保证入账账户与正常预存一致。
+     * 判断预存是否可入活动余额（享买赠）。返回 null 表示可以，否则返回不计入活动余额的原因。
+     *
+     * 规则：活动生效期内、预存金额达到门槛即计入活动余额，不要求门店档位在活动中单独配置，
+     * 也不要求档位开启买赠（买赠规则已全局化，按商品走）。
+     * 门槛取该档位在活动中的 requiredAmount，未配置则该档位费的默认值。
+     * 异常单补开通复用同一判断，保证入账账户与正常预存一致。
      */
     public String activityMissReason(RechargeOrder order, LocalDateTime paidAt) {
         LocalDateTime receivedAt = paidAt == null ? LocalDateTime.now() : paidAt;
@@ -664,29 +667,28 @@ public class PurchaseService {
         if (activity == null) {
             return "当前不在订货会活动期内，本次预存计入常规余额，不享买赠";
         }
-        Long levelId = order.getLevelId();
-        if (levelId == null || levelId <= 0) {
-            return "门店尚未开通档位，本次预存计入常规余额，不享买赠";
-        }
-        RechargeActivityTier tier = rechargeActivityTierMapper.selectOne(
-                Wrappers.<RechargeActivityTier>lambdaQuery()
-                        .eq(RechargeActivityTier::getActivityId, activity.getId())
-                        .eq(RechargeActivityTier::getLevelId, levelId)
-                        .last("limit 1"));
-        if (tier == null) {
-            return "活动「" + activity.getTitle() + "」未配置该门店当前档位，本次预存计入常规余额，不享买赠";
-        }
-        StoreLevel level = storeLevelMapper.selectById(levelId);
-        if (level == null || level.getHasGift() == null || level.getHasGift() != 1) {
-            return "门店所属档位未开启买赠权益，本次预存计入常规余额，不享买赠";
-        }
-        long required = tier.getRequiredAmount() == null || tier.getRequiredAmount() <= 0
-                ? (level.getFee() == null ? 0L : level.getFee())
-                : tier.getRequiredAmount();
-        if (order.getAmount() == null || order.getAmount() < required) {
+        long required = activityThreshold(activity.getId());
+        if (required > 0 && (order.getAmount() == null || order.getAmount() < required)) {
             return "预存金额未达到活动门槛（需 " + (required / 100) + " 元），本次预存计入常规余额，不享买赠";
         }
         return null;
+    }
+
+    /**
+     * 活动门槛：取活动配置的最低 requiredAmount 作为统一门槛。
+     *
+     * 不能用「按金额匹配出的档位费」作门槛——金额决定匹配档位、档位又决定门槛，
+     * 会导致金额永远等于所处的档位费、门槛判断形同虚设。
+     * 活动未配置任何门槛时不设门槛（返回 0）。
+     */
+    private long activityThreshold(Long activityId) {
+        RechargeActivityTier lowest = rechargeActivityTierMapper.selectOne(
+                Wrappers.<RechargeActivityTier>lambdaQuery()
+                        .eq(RechargeActivityTier::getActivityId, activityId)
+                        .gt(RechargeActivityTier::getRequiredAmount, 0)
+                        .orderByAsc(RechargeActivityTier::getRequiredAmount)
+                        .last("limit 1"));
+        return lowest == null || lowest.getRequiredAmount() == null ? 0L : lowest.getRequiredAmount();
     }
 
     /**
