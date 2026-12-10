@@ -15,7 +15,6 @@
             {{ fenToYuan(selectedSku.price) }}
           </span>
           <span v-else class="muted">当前档位该规格不可购买</span>
-          <van-tag v-if="product.v3GiftEnabled === 1" type="warning">买赠</van-tag>
         </div>
         <div class="name">{{ product.name }}</div>
         <div class="muted small" v-if="product.description">{{ product.description }}</div>
