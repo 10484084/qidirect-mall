@@ -1,7 +1,5 @@
 <template>
   <div class="page checkout-page">
-    <PageHeader title="确认订单" />
-
     <div class="page-body">
       <div v-if="eligibility && !eligibility.canOrder" class="card warn-card">
         <van-icon name="warning-o" />
@@ -114,7 +112,6 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showDialog, showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { cartApi, orderApi, productApi, walletApi } from '../api';
 import { useCartStore } from '../stores/cart';
 import { useUserStore } from '../stores/user';
@@ -318,6 +315,8 @@ async function submit() {
 
 .checkout-page {
   padding-bottom: 90px;
+  /* 无导航栏，页面内容为首个元素，让出状态栏/刘海安全区 */
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .warn-card {
