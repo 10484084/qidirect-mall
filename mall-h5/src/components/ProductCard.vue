@@ -17,7 +17,6 @@
       <div class="bottom">
         <span v-if="product.purchasable" class="money price">{{ fenToYuan(product.minPrice) }}</span>
         <span v-else class="muted small">当前档位暂不可购</span>
-        <van-tag v-if="product.v3GiftEnabled === 1" class="gift-tag" color="#fff5e6" text-color="#d97706">买赠</van-tag>
       </div>
     </div>
   </div>
@@ -121,11 +120,4 @@ const specText = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.gift-tag {
-  margin-left: auto;
-  align-self: center;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 11px;
-}
 </style>
