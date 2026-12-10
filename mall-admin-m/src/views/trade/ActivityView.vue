@@ -432,31 +432,36 @@ onMounted(load);
 
 .time-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  line-height: 1.5;
+  gap: 8px;
+  line-height: 1.6;
 }
 
-.time-date {
-  color: #1f2329;
+/* 日期与时间统一字号、字重，避免同一行出现粗细不一致 */
+.time-date,
+.time-clock {
+  font-size: 14px;
   font-weight: 500;
+  color: #1f2329;
   font-variant-numeric: tabular-nums;
 }
 
 .time-clock {
   color: #4b5159;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 
+/* 起 / 止 固定宽度，保证两行右边缘对齐 */
 .time-flag {
-  font-size: 11px;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
   color: #8a9099;
-  border: 1px solid #e5e6eb;
+  background: #f2f3f5;
   border-radius: 3px;
-  padding: 0 3px;
-  line-height: 1.4;
 }
 
 .time-status {
