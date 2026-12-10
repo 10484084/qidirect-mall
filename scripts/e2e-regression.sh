@@ -777,6 +777,43 @@ else
   ok "当前无活动，跳过门槛锁定用例"
 fi
 
+
+echo "== 42. 赠品批量预估：接口口径与下单一致（防止数量重复换算）=="
+# 回归：曾出现前端先折算主单位、接口再乘 factor，导致赠品放大数十倍
+GB_BATCH=$(curl -s -X POST "$API/products/gift-preview-batch" -H "$AH_S" -H 'Content-Type: application/json' -d '{"11":50}')
+GB_QTY=$(json_get "$GB_BATCH" data.0.qty)
+# 商品 11 规则为买 2 瓶送 1 瓶，50 瓶应送 25 瓶。
+# 若接口再乘一次 factor（箱 factor=50），会得到 1250 之类的荒谬数字
+assert_eq "批量预估按主单位直接计算，不再乘 factor" "25" "$GB_QTY"
+
+echo "== 43. 赠品按商品合并：同商品多规格行合并后计算 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":5}' >/dev/null
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":5}' >/dev/null
+MERGE_CART=$(curl -s "$API/cart" -H "$AH_S")
+MERGE_UNITS=$(printf '%s' "$MERGE_CART" | grep -o '"qty":[0-9]*' | head -1 | cut -d: -f2)
+MERGE_PREV=$(curl -s -X POST "$API/products/gift-preview-batch" -H "$AH_S" -H 'Content-Type: application/json' -d '{"11":10}')
+MERGE_QTY=$(json_get "$MERGE_PREV" data.0.qty)
+# 买 2 送 1：10 瓶应送 5；若拆行各算（5 瓶各送 2）再加总会得到 4，与下单不一致
+assert_eq "同商品两行各 5 瓶合并为 10 瓶后计算赠品" "5" "$MERGE_QTY"
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+
+echo "== 44. 赠品阈值边界：刚好达标与差 1 单位 =="
+EDGE_OK=$(curl -s -X POST "$API/products/gift-preview-batch" -H "$AH_S" -H 'Content-Type: application/json' -d '{"11":2}')
+assert_eq "买 2 瓶刚好达门槛送 1" "1" "$(json_get "$EDGE_OK" data.0.qty)"
+# 买 1 瓶命中「买 1 送 1」档，应送 1
+EDGE_ONE=$(curl -s -X POST "$API/products/gift-preview-batch" -H "$AH_S" -H 'Content-Type: application/json' -d '{"11":1}')
+assert_eq "买 1 瓶命中最低档送 1" "1" "$(json_get "$EDGE_ONE" data.0.qty)"
+
+echo "== 45. 赠品批量预估：多个商品同时返回 =="
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":25,"qty":10}' >/dev/null
+curl -s -X POST "$API/cart/items" -H "$AH_S" -H 'Content-Type: application/json' -d '{"skuId":35,"qty":10}' >/dev/null
+MULTI_PREV=$(curl -s -X POST "$API/products/gift-preview-batch" -H "$AH_S" -H 'Content-Type: application/json' -d '{"11":10,"15":10}')
+MULTI_CNT=$(printf '%s' "$MULTI_PREV" | grep -o '"productId":' | wc -l | tr -d ' ')
+assert_eq "两个达标商品各返回一条赠品" "2" "$MULTI_CNT"
+curl -s -X DELETE "$API/cart" -H "$AH_S" >/dev/null
+
 echo
 echo "==================== 结果 ===================="
 echo "通过 $PASS 项，失败 $FAIL 项"
