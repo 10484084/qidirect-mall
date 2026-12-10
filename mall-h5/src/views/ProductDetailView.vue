@@ -1,7 +1,5 @@
 <template>
   <div class="page detail-page">
-    <PageHeader title="商品详情" />
-
     <van-loading v-if="loading" class="loading" />
     <template v-else-if="product">
       <van-swipe class="swipe" :autoplay="4000" indicator-color="#fff">
@@ -40,19 +38,7 @@
 
         <div class="flex-between mt-12">
           <span class="muted">购买数量</span>
-          <van-stepper v-model="qty" :min="1" :max="999" integer @change="loadGift" />
-        </div>
-
-        <div v-if="gifts.length" class="gift-box">
-          <div class="gift-title">买赠规则</div>
-          <div v-for="(gift, index) in gifts" :key="index" class="gift-line">
-            {{ gift.specName }} × {{ gift.qty }} 瓶
-            <span class="tag-gift">赠品</span>
-          </div>
-        </div>
-        <div v-else-if="product.v3GiftEnabled === 1 && product.giftRule" class="muted small mt-8">
-          买 {{ product.giftRule.thresholdQty }} {{ product.giftRule.thresholdSkuName || '瓶' }} 送 {{ product.giftRule.giftQty }} {{ product.giftRule.giftSkuName || '瓶' }}
-          <span class="muted">（需用活动余额全额支付）</span>
+          <van-stepper v-model="qty" :min="1" :max="999" integer />
         </div>
       </div>
 
@@ -68,7 +54,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { cartApi, productApi } from '../api';
 import { useCartStore } from '../stores/cart';
 import { useUserStore } from '../stores/user';
@@ -83,7 +68,6 @@ const loading = ref(true);
 const product = ref(null);
 const skuId = ref(null);
 const qty = ref(1);
-const gifts = ref([]);
 
 const gallery = computed(() => {
   if (!product.value) return [];
@@ -102,7 +86,6 @@ onMounted(async () => {
     const first = (product.value.skus || []).find((sku) => sku.purchasable) || (product.value.skus || [])[0];
     if (first) {
       skuId.value = first.id;
-      loadGift();
     }
   } finally {
     loading.value = false;
@@ -115,16 +98,6 @@ function selectSku(sku) {
     return;
   }
   skuId.value = sku.id;
-  loadGift();
-}
-
-async function loadGift() {
-  if (!product.value || !skuId.value) return;
-  try {
-    gifts.value = await productApi.giftPreview(product.value.id, skuId.value, qty.value) || [];
-  } catch (e) {
-    gifts.value = [];
-  }
 }
 
 function guard() {
@@ -164,6 +137,8 @@ async function addToCart(buyNow) {
 <style scoped>
 .detail-page {
   padding-bottom: 90px;
+  /* 无导航栏，商品图为页面首个元素，让出状态栏/刘海安全区 */
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .loading {
@@ -251,21 +226,4 @@ async function addToCart(buyNow) {
   margin-top: 3px;
 }
 
-.gift-box {
-  margin-top: 12px;
-  background: #fff7ef;
-  border-radius: 8px;
-  padding: 10px;
-}
-
-.gift-title {
-  font-size: 12px;
-  color: #ff7d00;
-  margin-bottom: 6px;
-}
-
-.gift-line {
-  font-size: 13px;
-  padding: 2px 0;
-}
 </style>
