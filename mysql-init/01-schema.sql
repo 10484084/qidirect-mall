@@ -213,9 +213,7 @@ CREATE TABLE IF NOT EXISTS `recharge_activity` (
   `start_time`      DATETIME NULL,
   `end_time`        DATETIME NULL,
   `status`          TINYINT NOT NULL DEFAULT 1,
-  `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `active_mark`     TINYINT GENERATED ALWAYS AS (IF(`status` = 1, 1, NULL)) STORED COMMENT '仅启用活动占位',
-  UNIQUE KEY `uk_active` (`active_mark`)
+  `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '预存活动';
 
 CREATE TABLE IF NOT EXISTS `recharge_order` (

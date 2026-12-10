@@ -1,4 +1,8 @@
+-- ============================================================
 -- 订货会预存买赠：活动唯一启用、档位门槛、活动额度台账与流水
+-- 幂等：可重复执行（先查 information_schema 再 ALTER）
+-- ============================================================
+
 -- 1. 保证同一时间只有一个启用活动
 UPDATE recharge_activity
 SET status = 0
@@ -8,29 +12,51 @@ WHERE status = 1
 -- 订货会买赠按档位配置，默认各档位开启买赠权益，后台可按需关闭
 UPDATE store_level SET has_gift = 1 WHERE has_gift = 0 OR has_gift IS NULL;
 
-ALTER TABLE recharge_activity
-    ADD COLUMN active_mark TINYINT
-        GENERATED ALWAYS AS (IF(status = 1, 1, NULL)) STORED COMMENT '仅启用活动占位，保证同一时间只有一个启用活动',
-    ADD UNIQUE KEY uk_active (active_mark);
+-- 说明：active_mark / uk_active 属早期「唯一启用活动」占位方案，
+-- 后续改为全局单例（09 脚本会删除），此处不再创建，避免与 09 冲突。
 
--- 2. 活动档位门槛；0 表示按档位费
-ALTER TABLE recharge_activity_tier
-    ADD COLUMN required_amount BIGINT NOT NULL DEFAULT 0 COMMENT '活动预存门槛，0=按档位费';
+-- 3. 活动档位门槛；0 表示按档位费（该表在 12 脚本中已删除，跳过）
+SET @tbl := (SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recharge_activity_tier');
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recharge_activity_tier' AND COLUMN_NAME = 'required_amount');
+SET @sql := IF(@tbl > 0 AND @col = 0,
+  'ALTER TABLE `recharge_activity_tier` ADD COLUMN `required_amount` BIGINT NOT NULL DEFAULT 0 COMMENT ''活动预存门槛，0=按档位费''',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- 3. 预存单记录本次匹配到的赠品档位
-ALTER TABLE recharge_order
-    ADD COLUMN gift_level_id BIGINT UNSIGNED NULL COMMENT '活动额度匹配档位' AFTER level_id;
+-- 4. 预存单记录本次匹配到的赠品档位
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recharge_order' AND COLUMN_NAME = 'gift_level_id');
+SET @sql := IF(@col = 0,
+  'ALTER TABLE `recharge_order` ADD COLUMN `gift_level_id` BIGINT UNSIGNED NULL COMMENT ''活动额度匹配档位'' AFTER `level_id`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- 4. 订单记录活动额度抵扣总额
-ALTER TABLE orders
-    ADD COLUMN activity_paid_amount BIGINT NOT NULL DEFAULT 0 COMMENT '本单活动额度抵扣金额' AFTER online_amount;
+-- 5. 订单记录活动额度抵扣总额
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'activity_paid_amount');
+SET @sql := IF(@col = 0,
+  'ALTER TABLE `orders` ADD COLUMN `activity_paid_amount` BIGINT NOT NULL DEFAULT 0 COMMENT ''本单活动额度抵扣金额'' AFTER `online_amount`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- 5. 明细记录行级活动金额与赠品来源档位
-ALTER TABLE order_item
-    ADD COLUMN activity_amount BIGINT NOT NULL DEFAULT 0 COMMENT '本行分摊的活动额度金额' AFTER price,
-    ADD COLUMN gift_level_id BIGINT UNSIGNED NULL COMMENT '赠品来源活动档位' AFTER is_gift;
+-- 6. 明细记录行级活动金额与赠品来源档位
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order_item' AND COLUMN_NAME = 'activity_amount');
+SET @sql := IF(@col = 0,
+  'ALTER TABLE `order_item` ADD COLUMN `activity_amount` BIGINT NOT NULL DEFAULT 0 COMMENT ''本行分摊的活动额度金额'' AFTER `price`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- 6. 活动额度台账：每次预存一条
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order_item' AND COLUMN_NAME = 'gift_level_id');
+SET @sql := IF(@col = 0,
+  'ALTER TABLE `order_item` ADD COLUMN `gift_level_id` BIGINT UNSIGNED NULL COMMENT ''赠品来源活动档位'' AFTER `is_gift`',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 7. 活动额度台账：每次预存一条
 CREATE TABLE IF NOT EXISTS gift_quota (
     id               BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     store_id         BIGINT UNSIGNED NOT NULL,
@@ -48,7 +74,7 @@ CREATE TABLE IF NOT EXISTS gift_quota (
     KEY idx_store (store_id, status, level_id, created_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订货会活动预存额度';
 
--- 7. 额度流水
+-- 8. 额度流水
 CREATE TABLE IF NOT EXISTS gift_quota_log (
     id            BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     quota_id      BIGINT UNSIGNED NOT NULL,

@@ -76,8 +76,13 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 -- ---------- 7. 订货会活动改为全局单例 ----------
 -- 只保留 id 最大的一条活动及其档位配置，其余历史活动清理。
-DELETE FROM `recharge_activity_tier`
-WHERE `activity_id` NOT IN (SELECT id FROM (SELECT MAX(id) AS id FROM `recharge_activity`) t);
+-- 注意：recharge_activity_tier 在 12 脚本中已删除，存在时才清理。
+SET @tbl := (SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recharge_activity_tier');
+SET @sql := IF(@tbl > 0,
+  'DELETE FROM `recharge_activity_tier` WHERE `activity_id` NOT IN (SELECT id FROM (SELECT MAX(id) AS id FROM `recharge_activity`) t)',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 DELETE FROM `recharge_activity`
 WHERE `id` NOT IN (SELECT id FROM (SELECT MAX(id) AS id FROM `recharge_activity`) t);
