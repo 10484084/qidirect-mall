@@ -273,22 +273,25 @@ onMounted(load);
         </van-form>
       </div>
 
-      <van-popup v-model:show="showStartPicker" position="bottom" round>
-        <van-date-picker
-          :model-value="form.startDate ? form.startDate.split('-') : []"
-          title="选择开始日期"
-          @confirm="({ selectedValues }) => { form.startDate = selectedValues.join('-'); showStartPicker = false; }"
-          @cancel="showStartPicker = false"
-        />
-      </van-popup>
-      <van-popup v-model:show="showEndPicker" position="bottom" round>
-        <van-date-picker
-          :model-value="form.endDate ? form.endDate.split('-') : []"
-          title="选择结束日期"
-          @confirm="({ selectedValues }) => { form.endDate = selectedValues.join('-'); showEndPicker = false; }"
-          @cancel="showEndPicker = false"
-        />
-      </van-popup>
+    </van-popup>
+
+    <!-- 日期选择弹层：与表单弹层平级，避免 Vant 弹层嵌套导致不显示 -->
+    <van-popup v-model:show="showStartPicker" position="bottom" round :z-index="3000" teleport="body">
+      <van-date-picker
+        :model-value="form.startDate ? form.startDate.split('-') : []"
+        title="选择开始日期"
+        @confirm="({ selectedValues }) => { form.startDate = selectedValues.join('-'); showStartPicker = false; }"
+        @cancel="showStartPicker = false"
+      />
+    </van-popup>
+
+    <van-popup v-model:show="showEndPicker" position="bottom" round :z-index="3000" teleport="body">
+      <van-date-picker
+        :model-value="form.endDate ? form.endDate.split('-') : []"
+        title="选择结束日期"
+        @confirm="({ selectedValues }) => { form.endDate = selectedValues.join('-'); showEndPicker = false; }"
+        @cancel="showEndPicker = false"
+      />
     </van-popup>
   </div>
 </template>
