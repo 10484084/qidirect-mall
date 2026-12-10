@@ -209,38 +209,35 @@ onMounted(async () => {
 });
 
 /**
- * 预估赠品。算法必须与后端 OrderService.create() 保持一致：
- * 后端把所有规格行折算成主单位后「按商品合并」(productBottles.merge)，
- * 再对每个商品统一计算赠品。
- * 若这里逐行调用，同一商品拆成多个规格行时会被拆开计算，
- * 可能出现结算页少显示赠品、下单后实际多送的情况。
+ * 预估赠品。必须与后端 OrderService.create() 口径完全一致：
+ * 所有规格行折算成主单位后「按商品合并」，再统一计算。
+ *
+ * 注意：这里传的是「商品 ID → 已折算的主单位数量」，
+ * 走批量接口 giftPreviewBatch，后端不再做 factor 换算。
+ * 早期逐行调用单商品 giftPreview 并传入已折算数量，
+ * 后端又乘一次 factor，导致赠品数量被放大数十倍。
  */
 async function loadGifts() {
-  // 1. 按商品汇总主单位数量（与后端 productBottles 一致）
-  const bottlesByProduct = new Map();
+  const bottlesByProduct = {};
   const nameByProduct = new Map();
   items.value.forEach((item) => {
     const bottles = (item.factor || 1) * (item.qty || 0);
-    bottlesByProduct.set(item.productId, (bottlesByProduct.get(item.productId) || 0) + bottles);
+    bottlesByProduct[item.productId] = (bottlesByProduct[item.productId] || 0) + bottles;
     if (!nameByProduct.has(item.productId)) nameByProduct.set(item.productId, item.productName);
   });
-
-  // 2. 每个商品按其汇总数量请求一次预览
-  const collected = [];
-  for (const [productId, bottles] of bottlesByProduct) {
-    if (bottles <= 0) continue;
-    const sample = items.value.find((it) => it.productId === productId);
-    if (!sample) continue;
-    try {
-      const result = await productApi.giftPreview(productId, sample.skuId, bottles);
-      (result || []).forEach((gift) => {
-        collected.push({ ...gift, productName: nameByProduct.get(productId) });
-      });
-    } catch (e) {
-      // 无赠品或未达门槛
-    }
+  if (!Object.keys(bottlesByProduct).length) {
+    gifts.value = [];
+    return;
   }
-  gifts.value = collected;
+  try {
+    const result = await productApi.giftPreviewBatch(bottlesByProduct);
+    gifts.value = (result || []).map((gift) => ({
+      ...gift,
+      productName: nameByProduct.get(gift.productId) || ''
+    }));
+  } catch (e) {
+    gifts.value = [];
+  }
 }
 
 function goFix() {

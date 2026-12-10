@@ -161,6 +161,20 @@ public class ProductService {
                 Map.of(productId, sku.getFactor() * Math.max(qty, 1)));
     }
 
+    /**
+     * 结算页批量预估赠品。
+     * 入参是「商品 ID → 已折算的主单位数量」，与下单时 OrderService 的
+     * productBottles 口径完全一致，不再做任何 factor 换算，
+     * 避免调用方已折算、这里再乘一次导致赠品数量被放大。
+     */
+    public List<GiftRewardVO> giftPreviewBatch(Long storeId, Map<Long, Integer> productBottles) {
+        Store store = storeGuard.requireStore(storeId);
+        if (productBottles == null || productBottles.isEmpty()) {
+            return List.of();
+        }
+        return giftRuleService.calculateGifts(store, productBottles);
+    }
+
     // ---------------- 内部 ----------------
 
     private Product requireProduct(Long id) {

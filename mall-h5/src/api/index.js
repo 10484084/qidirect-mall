@@ -32,7 +32,9 @@ export const productApi = {
   categories: () => get('/product-categories'),
   list: (params) => get('/products', params),
   detail: (id) => get(`/products/${id}`),
-  giftPreview: (id, skuId, qty) => get(`/products/${id}/gift-preview`, { skuId, qty })
+  giftPreview: (id, skuId, qty) => get(`/products/${id}/gift-preview`, { skuId, qty }),
+  // 批量预估：入参「商品ID → 已折算主单位数量」，与下单口径一致
+  giftPreviewBatch: (productBottles) => post('/products/gift-preview-batch', productBottles)
 };
 
 export const cartApi = {
