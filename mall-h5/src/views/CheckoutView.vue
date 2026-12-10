@@ -40,7 +40,8 @@
         <div v-if="giftLines.length && giftEligible" class="gift-box">
           <div class="gift-title">预计赠品（以实际结算为准，随主货发出，不计金额）</div>
           <div v-for="(gift, index) in giftLines" :key="index" class="gift-line">
-            {{ gift.productName }} · {{ gift.specName }} × {{ gift.qty }}
+            <span class="gift-name">{{ gift.productName }} · {{ gift.specName }}</span>
+            <span class="gift-qty">× {{ gift.qty }}</span>
             <span class="tag-gift">赠品</span>
           </div>
         </div>
@@ -176,7 +177,13 @@ const giftLines = computed(() => {
     if (exists) exists.qty += gift.qty;
     else map.set(key, { ...gift });
   });
-  return Array.from(map.values());
+  // 按商品在购物车中的出现顺序排列，保证多条赠品展示顺序稳定
+  const order = new Map();
+  items.value.forEach((it, i) => {
+    if (!order.has(it.productId)) order.set(it.productId, i);
+  });
+  return Array.from(map.values())
+    .sort((a, b) => (order.get(a.productId) ?? 999) - (order.get(b.productId) ?? 999));
 });
 
 onMounted(async () => {
@@ -377,8 +384,28 @@ async function submit() {
 }
 
 .gift-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 13px;
-  padding: 2px 0;
+  padding: 3px 0;
+}
+
+/* 多条赠品时用细分隔线区分，避免糊在一起 */
+.gift-line + .gift-line {
+  border-top: 1px dashed rgba(255, 125, 0, 0.18);
+}
+
+.gift-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+
+.gift-qty {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: #d97706;
 }
 
 .pay-switch {
