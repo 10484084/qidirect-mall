@@ -1,11 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant';
 import { rechargeActivityApi } from '../../api';
 import { fen2yuan, yuan2fen } from '../../utils/format';
 
-const router = useRouter();
 
 const activity = ref(null);
 const loading = ref(false);
@@ -189,8 +187,6 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <van-nav-bar title="活动管理" left-arrow fixed placeholder @click-left="router.back()" />
-
     <div v-if="loading" class="loading">
       <van-loading size="24">加载中...</van-loading>
     </div>
@@ -339,6 +335,8 @@ onMounted(load);
   min-height: 100vh;
   background: #f5f6f8;
   padding-bottom: 24px;
+  /* 无导航栏，顶部留出状态栏/刘海安全区 */
+  padding-top: env(safe-area-inset-top, 8px);
 }
 
 .loading {

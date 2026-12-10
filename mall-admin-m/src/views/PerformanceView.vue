@@ -1,13 +1,11 @@
 <template>
   <div class="perf-page">
-    <van-nav-bar title="团队业绩" left-arrow @click-left="router.back()" />
-
     <div class="body">
       <van-cell-group inset class="filter">
         <van-cell title="结算月份" :value="month || '全部月份'" is-link @click="showMonth = true" />
       </van-cell-group>
 
-      <van-tabs v-model:active="tab" sticky offset-top="46" color="#326940">
+      <van-tabs v-model:active="tab" sticky offset-top="0" color="#326940">
         <van-tab title="业绩流水" name="records">
           <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
             <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多了" @load="loadRecords">
@@ -59,12 +57,10 @@
 
 <script setup>
 import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { performanceApi } from '../api';
 import { BIZ_TYPE } from '../utils/dict';
 import { fen2yuan, ratio2percent } from '../utils/format';
 
-const router = useRouter();
 
 const tab = ref('records');
 const month = ref('');
@@ -162,6 +158,8 @@ function onMonthConfirm({ selectedOptions }) {
   min-height: 100vh;
   background: var(--page-bg, #f5f6f8);
   padding-bottom: env(safe-area-inset-bottom);
+  /* 无导航栏，顶部留出状态栏/刘海安全区 */
+  padding-top: env(safe-area-inset-top, 8px);
 }
 
 .body {

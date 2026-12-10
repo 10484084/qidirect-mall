@@ -57,7 +57,6 @@ async function savePoster() {
 
 <template>
   <div class="page invite-page">
-    <van-nav-bar title="邀请门店" />
     <div class="body">
       <van-loading v-if="loading" class="loading" />
 
@@ -99,6 +98,8 @@ async function savePoster() {
 .invite-page {
   min-height: 100vh;
   background: #eef2ec;
+  /* 无导航栏，顶部留出状态栏/刘海安全区 */
+  padding-top: env(safe-area-inset-top, 8px);
 }
 
 .body {
