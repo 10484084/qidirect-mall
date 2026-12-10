@@ -136,8 +136,6 @@ async function addToCart(buyNow) {
 <style scoped>
 .detail-page {
   padding-bottom: 90px;
-  /* 无导航栏，商品图为首个元素，让出状态栏/刘海安全区 */
-  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .loading {
@@ -147,14 +145,15 @@ async function addToCart(buyNow) {
 }
 
 .swipe {
-  height: 300px;
+  /* 不固定高度：商品图比例不一，固定高度配合 cover 会裁掉上下边缘 */
   background: #fff;
 }
 
 .swipe-img {
+  /* 宽度撑满、高度自适应，按原始比例完整显示，不裁切 */
   width: 100%;
-  height: 300px;
-  object-fit: cover;
+  height: auto;
+  display: block;
 }
 
 .swipe-placeholder {
