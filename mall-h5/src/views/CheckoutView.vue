@@ -201,16 +201,36 @@ onMounted(async () => {
   }
 });
 
+/**
+ * 预估赠品。算法必须与后端 OrderService.create() 保持一致：
+ * 后端把所有规格行折算成主单位后「按商品合并」(productBottles.merge)，
+ * 再对每个商品统一计算赠品。
+ * 若这里逐行调用，同一商品拆成多个规格行时会被拆开计算，
+ * 可能出现结算页少显示赠品、下单后实际多送的情况。
+ */
 async function loadGifts() {
+  // 1. 按商品汇总主单位数量（与后端 productBottles 一致）
+  const bottlesByProduct = new Map();
+  const nameByProduct = new Map();
+  items.value.forEach((item) => {
+    const bottles = (item.factor || 1) * (item.qty || 0);
+    bottlesByProduct.set(item.productId, (bottlesByProduct.get(item.productId) || 0) + bottles);
+    if (!nameByProduct.has(item.productId)) nameByProduct.set(item.productId, item.productName);
+  });
+
+  // 2. 每个商品按其汇总数量请求一次预览
   const collected = [];
-  for (const item of items.value) {
+  for (const [productId, bottles] of bottlesByProduct) {
+    if (bottles <= 0) continue;
+    const sample = items.value.find((it) => it.productId === productId);
+    if (!sample) continue;
     try {
-      const result = await productApi.giftPreview(item.productId, item.skuId, item.qty);
+      const result = await productApi.giftPreview(productId, sample.skuId, bottles);
       (result || []).forEach((gift) => {
-        collected.push({ ...gift, productName: item.productName });
+        collected.push({ ...gift, productName: nameByProduct.get(productId) });
       });
     } catch (e) {
-      // 无赠品或非最高档位
+      // 无赠品或未达门槛
     }
   }
   gifts.value = collected;
