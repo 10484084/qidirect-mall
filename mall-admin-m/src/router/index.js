@@ -81,6 +81,12 @@ const routes = [
     meta: { title: '邀请门店' }
   },
   {
+    path: '/activity',
+    name: 'activity',
+    component: () => import('../views/trade/ActivityView.vue'),
+    meta: { title: '活动管理' }
+  },
+  {
     path: '/profile',
     name: 'profile',
     component: () => import('../views/ProfileView.vue'),

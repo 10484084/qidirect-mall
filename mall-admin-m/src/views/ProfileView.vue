@@ -105,6 +105,7 @@ async function clearCache() {
     </div>
 
     <van-cell-group inset class="group">
+      <van-cell title="活动管理" is-link to="/activity" />
       <van-cell title="提现审核" is-link to="/withdraws" />
       <van-cell title="团队业绩" is-link to="/performance" />
       <van-cell title="邀请门店" is-link to="/invite" />

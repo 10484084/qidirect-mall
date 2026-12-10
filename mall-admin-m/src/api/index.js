@@ -71,3 +71,11 @@ export const withdrawApi = {
   paid: (id, proofImages) => post(`/withdraws/${id}/paid`, { proofImages }),
   fail: (id, reason) => post(`/withdraws/${id}/fail`, { reason })
 };
+
+export const rechargeActivityApi = {
+  list: () => get('/recharge-activities'),
+  detail: (id) => get(`/recharge-activities/${id}`),
+  create: (data) => post('/recharge-activities', data),
+  update: (id, data) => put(`/recharge-activities/${id}`, data),
+  setStatus: (id, enabled) => put(`/recharge-activities/${id}/status`, null, { params: { enabled } })
+};
