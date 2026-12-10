@@ -41,9 +41,16 @@ function openCreate() {
   dialogVisible.value = true;
 }
 
+// 日期选择器展示用：空格分隔
 function toPickerTime(value) {
   if (!value) return null;
   return String(value).replace('T', ' ').slice(0, 19);
+}
+
+// 提交给后端用：必须是 ISO-8601（T 分隔），后端 LocalDateTime 只认这个格式
+function toIsoTime(value) {
+  if (!value) return null;
+  return String(value).trim().replace(' ', 'T').slice(0, 19);
 }
 
 function openEdit(row) {
@@ -70,8 +77,8 @@ async function submit() {
     : null;
   const payload = {
     title: form.title,
-    startTime: form.timeRange[0],
-    endTime: form.timeRange[1],
+    startTime: toIsoTime(form.timeRange[0]),
+    endTime: toIsoTime(form.timeRange[1]),
     status: form.status,
     minAmount: lockedRow
       ? (lockedRow.minAmount || 0)

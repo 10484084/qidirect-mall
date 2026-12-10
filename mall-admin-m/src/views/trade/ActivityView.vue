@@ -128,8 +128,9 @@ async function submit() {
     showToast('请选择活动起止日期');
     return;
   }
-  const startTime = `${form.startDate} ${form.startTimeText || '00:00'}:00`;
-  const endTime = `${form.endDate} ${form.endTimeText || '23:59'}:00`;
+  // 后端 LocalDateTime 只认 ISO-8601（T 分隔），不能用空格
+  const startTime = `${form.startDate}T${form.startTimeText || '00:00'}:00`;
+  const endTime = `${form.endDate}T${form.endTimeText || '23:59'}:00`;
   if (startTime >= endTime) {
     showToast('开始时间必须早于结束时间');
     return;
