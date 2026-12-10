@@ -1,7 +1,5 @@
 <template>
   <div class="page detail-page">
-    <PageHeader title="商品详情" />
-
     <van-loading v-if="loading" class="loading" />
     <template v-else-if="product">
       <van-swipe class="swipe" :autoplay="4000" indicator-color="#fff">
@@ -59,7 +57,6 @@ import { cartApi, productApi } from '../api';
 import { useCartStore } from '../stores/cart';
 import { useUserStore } from '../stores/user';
 import { fenToYuan } from '../utils/format';
-import PageHeader from '../components/PageHeader.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -139,6 +136,8 @@ async function addToCart(buyNow) {
 <style scoped>
 .detail-page {
   padding-bottom: 90px;
+  /* 无导航栏，商品图为首个元素，让出状态栏/刘海安全区 */
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .loading {
