@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { rechargeActivityApi } from '../../api';
 import { fen2yuan, yuan2fen } from '../../utils/format';
@@ -14,6 +14,14 @@ const form = reactive({
   timeRange: [],
   status: 0,
   minAmountYuan: ''
+});
+
+// 活动进行中（或已产生活动余额入账）时，门槛被锁定，编辑时不允许修改
+const thresholdLocked = computed(() => {
+  if (!editingId.value) return false;
+  const row = list.value.find((r) => r.id === editingId.value);
+  if (!row) return false;
+  return row.phase === 'RUNNING' || row.phase === 'EXPIRED';
 });
 
 async function load() {
@@ -57,14 +65,18 @@ async function submit() {
     ElMessage.warning('请选择活动时间段');
     return;
   }
+  // 门槛被锁定时保持原值提交，避免禁用输入框取值异常
+  const lockedRow = thresholdLocked.value
+    ? list.value.find((r) => r.id === editingId.value)
+    : null;
   const payload = {
     title: form.title,
     startTime: form.timeRange[0],
     endTime: form.timeRange[1],
     status: form.status,
-    minAmount: form.minAmountYuan === '' || form.minAmountYuan === null
-      ? 0
-      : yuan2fen(form.minAmountYuan)
+    minAmount: lockedRow
+      ? (lockedRow.minAmount || 0)
+      : (form.minAmountYuan === '' || form.minAmountYuan === null ? 0 : yuan2fen(form.minAmountYuan))
   };
   if (editingId.value) {
     await rechargeActivityApi.update(editingId.value, payload);
@@ -172,11 +184,19 @@ function phaseMeta(phase) {
           <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" />
         </el-form-item>
         <el-form-item label="活动门槛">
-          <el-input v-model="form.minAmountYuan" placeholder="留空或填 0 表示不设门槛" style="width: 260px">
+          <el-input
+            v-model="form.minAmountYuan"
+            :disabled="thresholdLocked"
+            placeholder="留空或填 0 表示不设门槛"
+            style="width: 260px"
+          >
             <template #append>元</template>
           </el-input>
-          <div class="form-tip">
-            活动期内预存金额达到该门槛才计入活动余额（享买赠），低于门槛计入常规余额。全门店统一，不再按档位区分。
+          <div v-if="thresholdLocked" class="form-tip form-tip-warn">
+            活动门槛已生效，不允许修改。门槛决定预存进活动余额还是常规余额，中途调整会让同一活动期内的门店被区别对待。
+          </div>
+          <div v-else class="form-tip">
+            活动期内预存金额达到该门槛才计入活动余额（享买赠），低于门槛计入常规余额。全门店统一，不再按档位区分。门槛在活动开始前设定，开始后不可修改。
           </div>
         </el-form-item>
       </el-form>
@@ -205,5 +225,9 @@ function phaseMeta(phase) {
   font-size: 12px;
   line-height: 1.6;
   color: #909aab;
+}
+
+.form-tip-warn {
+  color: #e6a23c;
 }
 </style>

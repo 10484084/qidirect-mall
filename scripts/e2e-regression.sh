@@ -735,6 +735,48 @@ else
   ok "改价单未生成在线支付，跳过回调金额校验"
 fi
 
+
+echo "== 41. 活动门槛锁定：进行中不可改，未开始可改，停用也绕不过 =="
+ACT_ROW=$(curl -s "$ADMIN/recharge-activities" -H "$AH")
+ACT_ID_L=$(json_get "$ACT_ROW" data.0.id)
+ACT_MIN_L=$(json_get "$ACT_ROW" data.0.minAmount)
+ACT_ST_L=$(json_get "$ACT_ROW" data.0.startTime)
+ACT_ET_L=$(json_get "$ACT_ROW" data.0.endTime)
+if [ -n "$ACT_ID_L" ]; then
+  # 确保活动处于进行中
+  sql "UPDATE recharge_activity SET status=1 WHERE id=$ACT_ID_L" >/dev/null
+
+  LOCK1=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":1,\"minAmount\":20000000}")
+  assert_contains "进行中改门槛被拒绝" "$LOCK1" "活动门槛已生效，不允许修改"
+
+  KEEP=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":1,\"minAmount\":$ACT_MIN_L}")
+  assert_contains "门槛不变时允许改其他字段" "$KEEP" '"code":0'
+
+  # 停用后再改门槛，仍应被拒（活动期内已有活动余额入账）
+  curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L/status?enabled=false" -H "$AH" >/dev/null
+  LOCK2=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":0,\"minAmount\":20000000}")
+  assert_contains "停用后改门槛同样被拒绝" "$LOCK2" "活动门槛已生效，不允许修改"
+  curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L/status?enabled=true" -H "$AH" >/dev/null
+
+  # 未开始（PENDING）时可以改门槛
+  PUSH=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"2027-06-01T00:00:00\",\"endTime\":\"2027-07-01T00:00:00\",\"status\":1,\"minAmount\":$ACT_MIN_L}")
+  assert_contains "活动时间可推至未来" "$PUSH" '"code":0'
+  PEND=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"2027-06-01T00:00:00\",\"endTime\":\"2027-07-01T00:00:00\",\"status\":1,\"minAmount\":5000000}")
+  assert_contains "未开始的活动可改门槛" "$PEND" '"code":0'
+  # 恢复原时间与门槛
+  curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":1,\"minAmount\":$ACT_MIN_L}" >/dev/null
+  RESTORED=$(sql "SELECT min_amount FROM recharge_activity WHERE id=$ACT_ID_L")
+  assert_eq "门槛恢复为原值" "$ACT_MIN_L" "$RESTORED"
+else
+  ok "当前无活动，跳过门槛锁定用例"
+fi
+
 echo
 echo "==================== 结果 ===================="
 echo "通过 $PASS 项，失败 $FAIL 项"

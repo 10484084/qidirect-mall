@@ -6,10 +6,10 @@ import com.qidirect.mall.common.exception.BizException;
 import com.qidirect.mall.common.exception.ErrorCode;
 import com.qidirect.mall.domain.dto.admin.RechargeActivitySaveRequest;
 import com.qidirect.mall.domain.entity.RechargeActivity;
-import com.qidirect.mall.domain.entity.StoreLevel;
+import com.qidirect.mall.domain.entity.WalletLog;
 import com.qidirect.mall.domain.vo.RechargeActivityVO;
 import com.qidirect.mall.infra.mapper.RechargeActivityMapper;
-import com.qidirect.mall.infra.mapper.StoreLevelMapper;
+import com.qidirect.mall.infra.mapper.WalletLogMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -26,7 +26,7 @@ import java.util.List;
 public class RechargeActivityService {
 
     private final RechargeActivityMapper rechargeActivityMapper;
-    private final StoreLevelMapper storeLevelMapper;
+    private final WalletLogMapper walletLogMapper;
 
     public List<RechargeActivityVO> list() {
         return rechargeActivityMapper.selectList(Wrappers.<RechargeActivity>lambdaQuery()
@@ -100,9 +100,19 @@ public class RechargeActivityService {
             validateTimes(request.startTime(), request.endTime());
         }
         RechargeActivity activity = id == null ? new RechargeActivity() : requireActivity(id);
+        long minAmount = request.minAmount() == null || request.minAmount() < 0 ? 0L : request.minAmount();
+        // 活动门槛一旦投入使用就不允许再改：门槛决定钱进活动余额还是常规余额，
+        // 中途调整会让同一活动期内的门店被区别对待，已入账部分也无法追溯。
+        // 「投入使用」= 正在进行中，或活动期内已有过活动余额入账（含已停用、已过期）。
+        if (id != null) {
+            long oldMin = activity.getMinAmount() == null ? 0L : activity.getMinAmount();
+            if (oldMin != minAmount && lockThreshold(activity)) {
+                throw new BizException(ErrorCode.PARAM_ERROR.getCode(),
+                        "活动门槛已生效，不允许修改；如确需调整，请新建活动并延长活动时间");
+            }
+        }
         activity.setTitle(request.title().trim());
-        activity.setMinAmount(request.minAmount() == null || request.minAmount() < 0
-                ? 0L : request.minAmount());
+        activity.setMinAmount(minAmount);
         activity.setStartTime(request.startTime());
         activity.setEndTime(request.endTime());
         activity.setStatus(status);
@@ -117,6 +127,23 @@ public class RechargeActivityService {
         }
 
         return toVO(requireActivity(activity.getId()));
+    }
+
+    /**
+     * 判断门槛是否已被锁定：活动进行中，或活动期内已经产生过活动余额入账。
+     * 后者用来堵住「先停用活动 → 改门槛 → 再启用」的绕行路径。
+     */
+    private boolean lockThreshold(RechargeActivity activity) {
+        if ("RUNNING".equals(phaseOf(activity))) {
+            return true;
+        }
+        // 该活动时间段内是否已有活动余额入账（balance_type=1 的入账流水）
+        Long count = walletLogMapper.selectCount(Wrappers.<WalletLog>lambdaQuery()
+                .eq(WalletLog::getBalanceType, 1)
+                .eq(WalletLog::getDirection, 1)
+                .ge(WalletLog::getCreatedAt, activity.getStartTime())
+                .le(WalletLog::getCreatedAt, activity.getEndTime()));
+        return count != null && count > 0;
     }
 
     private void validateTimes(LocalDateTime startTime, LocalDateTime endTime) {
