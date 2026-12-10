@@ -43,15 +43,39 @@ const thresholdText = computed(() => {
   return activity.value.minAmount ? `满 ${fen2yuan(activity.value.minAmount)} 元` : '不设门槛';
 });
 
-const timeText = computed(() => {
+// 起止时间分两行展示，避免长字符串折行；同时给出剩余天数提示
+const timeInfo = computed(() => {
   const a = activity.value;
-  if (!a || !a.startTime || !a.endTime) return '-';
-  return `${fmt(a.startTime)} ~ ${fmt(a.endTime)}`;
+  if (!a || !a.startTime || !a.endTime) return null;
+  const now = Date.now();
+  const start = new Date(String(a.startTime).replace(' ', 'T')).getTime();
+  const end = new Date(String(a.endTime).replace(' ', 'T')).getTime();
+  let status = '';
+  let statusCls = '';
+  if (!Number.isNaN(start) && !Number.isNaN(end)) {
+    const DAY = 86400000;
+    if (now < start) {
+      const days = Math.ceil((start - now) / DAY);
+      status = days <= 1 ? '即将开始' : `${days} 天后开始`;
+      statusCls = 'info';
+    } else if (now > end) {
+      status = '已结束';
+      statusCls = 'muted';
+    } else {
+      const left = Math.ceil((end - now) / DAY);
+      status = left <= 1 ? '今天结束' : `还剩 ${left} 天`;
+      statusCls = left <= 3 ? 'warn' : 'normal';
+    }
+  }
+  return {
+    startDate: toDate(a.startTime),
+    startTime: toTimePart(a.startTime),
+    endDate: toDate(a.endTime),
+    endTime: toTimePart(a.endTime),
+    status,
+    statusCls
+  };
 });
-
-function fmt(value) {
-  return String(value).replace('T', ' ').slice(0, 16);
-}
 
 function toDate(value) {
   return value ? String(value).slice(0, 10) : '';
@@ -188,9 +212,23 @@ onMounted(load);
             <div class="title">{{ activity.title }}</div>
             <span class="badge" :class="phase.cls">{{ phase.text }}</span>
           </div>
-          <div class="row">
+          <div class="row row-time">
             <span class="label">活动时间</span>
-            <span class="value">{{ timeText }}</span>
+            <div class="time-block">
+              <div class="time-line">
+                <span class="time-date">{{ timeInfo ? timeInfo.startDate : '-' }}</span>
+                <span class="time-clock">{{ timeInfo ? timeInfo.startTime : '' }}</span>
+                <span class="time-flag">起</span>
+              </div>
+              <div class="time-line">
+                <span class="time-date">{{ timeInfo ? timeInfo.endDate : '-' }}</span>
+                <span class="time-clock">{{ timeInfo ? timeInfo.endTime : '' }}</span>
+                <span class="time-flag">止</span>
+              </div>
+              <div v-if="timeInfo && timeInfo.status" class="time-status" :class="timeInfo.statusCls">
+                {{ timeInfo.status }}
+              </div>
+            </div>
           </div>
           <div class="row">
             <span class="label">活动门槛</span>
@@ -368,20 +406,80 @@ onMounted(load);
 
 .row {
   display: flex;
-  justify-content: space-between;
+  align-items: flex-start;
   font-size: 14px;
   padding: 7px 0;
 }
 
+/* 左侧标签固定宽度，保证「活动时间」「活动门槛」两行左右对齐 */
 .label {
+  flex: 0 0 auto;
+  width: 64px;
   color: #8a9099;
+  line-height: 1.5;
 }
 
 .value {
+  flex: 1;
   color: #1f2329;
   font-weight: 500;
   text-align: right;
-  max-width: 65%;
+}
+
+.time-block {
+  text-align: right;
+  flex: 1;
+  min-width: 0;
+}
+
+.time-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+.time-date {
+  color: #1f2329;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-clock {
+  color: #4b5159;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-flag {
+  font-size: 11px;
+  color: #8a9099;
+  border: 1px solid #e5e6eb;
+  border-radius: 3px;
+  padding: 0 3px;
+  line-height: 1.4;
+}
+
+.time-status {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.time-status.normal {
+  color: #326940;
+}
+
+.time-status.warn {
+  color: #e6a23c;
+}
+
+.time-status.info {
+  color: #4b8bf5;
+}
+
+.time-status.muted {
+  color: #8a9099;
 }
 
 .tip {
