@@ -38,18 +38,12 @@
           <span class="money">{{ fenToYuan(item.amount) }}</span>
         </div>
 
+        <!-- 仅在「活动余额开关打开 且 活动余额足额支付本单」时展示预计赠品，其余情况不提示 -->
         <div v-if="giftLines.length && giftEligible" class="gift-box">
           <div class="gift-title">预计赠品（以实际结算为准，随主货发出，不计金额）</div>
           <div v-for="(gift, index) in giftLines" :key="index" class="gift-line">
             {{ gift.productName }} · {{ gift.specName }} × {{ gift.qty }} 瓶
             <span class="tag-gift">赠品</span>
-          </div>
-        </div>
-        <div v-else-if="giftLines.length && !giftEligible" class="gift-box gift-box--off">
-          <div class="gift-title gift-title--off">本单不享赠品</div>
-          <div class="gift-off-desc">
-            若全额使用活动余额支付，本单预计可获赠
-            {{ giftLines.map((g) => `${g.productName} ${g.qty} 瓶`).join('、') }}
           </div>
         </div>
       </div>
@@ -81,7 +75,7 @@
           <div v-if="fromActivity > 0" class="flex-between">
             <span class="muted">
               活动余额抵扣
-              <span class="balance-tag tag-activity">享买赠</span>
+              <span v-if="giftEligible" class="balance-tag tag-activity">享买赠</span>
             </span>
             <span>-¥{{ fenToYuan(fromActivity) }}</span>
           </div>
@@ -94,9 +88,9 @@
             <span class="money">{{ fenToYuan(onlineAmount) }}</span>
           </div>
         </div>
-        <div class="deduct-tip" :class="{ 'deduct-tip--gift': giftEligible }">
-          <van-icon :name="giftEligible ? 'gift-o' : 'info-o'" />
-          <span>{{ deductTipText }}</span>
+        <div v-if="giftEligible" class="deduct-tip deduct-tip--gift">
+          <van-icon name="gift-o" />
+          <span>本单全额使用活动余额支付，享受买赠</span>
         </div>
         <div class="freight-tip" :class="{ 'freight-tip--free': freeShipping }">
           <van-icon :name="freeShipping ? 'passed' : 'info-o'" />
@@ -158,32 +152,13 @@ const fromNormal = computed(() => {
 });
 const depositAmount = computed(() => fromActivity.value + fromNormal.value);
 const onlineAmount = computed(() => Math.max(totalAmount.value - depositAmount.value, 0));
-// 只有全额活动余额付清才享买赠
+// 买赠条件：活动余额开关打开，且活动余额足额付清本单（不动用常规余额、无在线支付）
 const giftEligible = computed(() =>
-  fromActivity.value > 0 && fromNormal.value === 0 && onlineAmount.value === 0
+  useActivity.value
+  && fromActivity.value > 0
+  && fromNormal.value === 0
+  && onlineAmount.value === 0
 );
-const deductTipText = computed(() => {
-  if (giftEligible.value) {
-    return '本单全额使用活动余额支付，享受买赠';
-  }
-  if (fromActivity.value > 0) {
-    // 活动余额已用满仍不够：说明余额本身覆盖不了本单
-    if (fromActivity.value >= activityBalance.value) {
-      const gap = totalAmount.value - fromActivity.value;
-      const parts = [];
-      if (fromNormal.value > 0) parts.push('常规余额');
-      if (onlineAmount.value > 0) parts.push('微信支付');
-      const payer = parts.length ? parts.join('、') : '其他方式';
-      return `活动余额不足 ¥${fenToYuan(gap)}，本单由${payer}补足，不享受买赠`;
-    }
-    // 活动余额够但关掉了常规/活动开关，或动用了常规余额
-    return '本单未全额使用活动余额支付，不享受买赠；仅使用活动余额全额支付可享赠品';
-  }
-  if (useActivity.value === false && activityBalance.value > 0) {
-    return '本单未使用活动余额，不享受买赠；开启活动余额并全额支付可享赠品';
-  }
-  return '本单未使用活动余额，不享受买赠';
-});
 
 // 运费规则：订单金额满 5000 元包邮，未满由门店自理
 const FREE_SHIPPING_THRESHOLD = 500000; // 分
@@ -386,20 +361,6 @@ async function submit() {
 .gift-line {
   font-size: 13px;
   padding: 2px 0;
-}
-
-.gift-box--off {
-  background: #f6f7f9;
-}
-
-.gift-title--off {
-  color: #909aab;
-}
-
-.gift-off-desc {
-  font-size: 12px;
-  line-height: 1.6;
-  color: #7a8597;
 }
 
 .pay-switch {
