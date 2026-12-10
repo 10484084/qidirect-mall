@@ -1,7 +1,5 @@
 <template>
   <div class="page notices-page">
-    <PageHeader title="消息" />
-
     <div class="page-body">
       <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多了" @load="loadMore">
         <div v-for="notice in notices" :key="notice.id" class="card notice" @click="open(notice)">
@@ -23,7 +21,6 @@
 <script setup>
 import { ref } from 'vue';
 import { showDialog } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { noticeApi } from '../api';
 import { formatTime } from '../utils/format';
 

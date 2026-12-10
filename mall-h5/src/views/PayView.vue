@@ -1,7 +1,5 @@
 <template>
   <div class="page pay-page">
-    <PageHeader title="支付" :back="false" />
-
     <div class="page-body">
       <div class="card pay-card">
         <template v-if="state === 'paying'">
@@ -59,7 +57,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
-import PageHeader from '../components/PageHeader.vue';
 import { payApi } from '../api';
 import { fenToYuan } from '../utils/format';
 import { assertPayAllowed, invokeWeixinBridge, mockPayUrl } from '../utils/pay';

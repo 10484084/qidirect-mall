@@ -1,7 +1,5 @@
 <template>
   <div class="page team-page">
-    <PageHeader title="我的团队" />
-
     <div class="page-body">
       <div class="card tip-card">
         <van-icon name="info-o" />
@@ -49,7 +47,6 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import PageHeader from '../components/PageHeader.vue';
 import { teamApi } from '../api';
 import { useUserStore } from '../stores/user';
 import { formatTime } from '../utils/format';

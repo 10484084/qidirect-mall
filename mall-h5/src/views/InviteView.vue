@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { showToast } from 'vant';
 import html2canvas from 'html2canvas';
-import PageHeader from '../components/PageHeader.vue';
 import logoUrl from '../assets/logo-white.png';
 import { storeApi } from '../api';
 import { useUserStore } from '../stores/user';
@@ -66,8 +65,6 @@ async function savePoster() {
 
 <template>
   <div class="page invite-page">
-    <PageHeader title="邀请好友" />
-
     <div class="page-body">
       <van-loading v-if="loading" class="loading" />
 

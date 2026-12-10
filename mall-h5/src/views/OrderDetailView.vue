@@ -1,7 +1,5 @@
 <template>
   <div class="page detail-page">
-    <PageHeader title="订单详情" />
-
     <van-loading v-if="loading" class="loading" />
     <template v-else-if="order">
       <div class="status-card">
@@ -80,7 +78,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showConfirmDialog, showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { orderApi } from '../api';
 import { fenToYuan, formatTime, orderStatusText } from '../utils/format';
 

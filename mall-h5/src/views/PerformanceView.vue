@@ -1,7 +1,5 @@
 <template>
   <div class="page performance-page">
-    <PageHeader title="团队业绩" />
-
     <div class="page-body">
       <van-field
         :model-value="month"
@@ -103,7 +101,6 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import PageHeader from '../components/PageHeader.vue';
 import { performanceApi } from '../api';
 import { fenToYuan, formatTime, recentMonths, todayMonth } from '../utils/format';
 

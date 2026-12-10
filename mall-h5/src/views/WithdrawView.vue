@@ -1,7 +1,5 @@
 <template>
   <div class="page withdraw-page">
-    <PageHeader title="提现" />
-
     <div class="page-body">
       <div class="card">
         <div class="card-title">
@@ -63,7 +61,6 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { showDialog, showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { withdrawApi } from '../api';
 import { fenToYuan, formatTime, withdrawStatusText, withdrawStatusType } from '../utils/format';
 

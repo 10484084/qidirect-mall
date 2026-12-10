@@ -1,7 +1,5 @@
 <template>
   <div class="forgot-page">
-    <PageHeader title="忘记密码" />
-
     <div class="page-body">
       <div class="card form-card">
         <p class="muted small tip">输入注册手机号，用短信验证码重置登录密码。</p>
@@ -75,7 +73,6 @@
 import { onBeforeUnmount, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { authApi } from '../api';
 
 const route = useRoute();

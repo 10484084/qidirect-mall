@@ -38,6 +38,8 @@ a {
 
 .page {
   min-height: 100vh;
+  /* 顶部：二级页面已移除导航栏，需让出状态栏/刘海区域 */
+  padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
 

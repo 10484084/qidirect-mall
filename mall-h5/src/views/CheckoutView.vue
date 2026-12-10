@@ -316,7 +316,6 @@ async function submit() {
 .checkout-page {
   padding-bottom: 90px;
   /* 无导航栏，页面内容为首个元素，让出状态栏/刘海安全区 */
-  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .warn-card {

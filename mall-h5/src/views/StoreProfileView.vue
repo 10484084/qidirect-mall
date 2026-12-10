@@ -1,7 +1,5 @@
 <template>
   <div class="page profile-page">
-    <PageHeader title="我的资料" />
-
     <div class="page-body">
       <div v-if="profile" class="card">
         <div class="card-title card-title--flex">
@@ -117,7 +115,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import BankSelect from '../components/BankSelect.vue';
 import { storeApi } from '../api';
 import { useUserStore } from '../stores/user';

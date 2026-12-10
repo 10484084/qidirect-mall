@@ -1,7 +1,5 @@
 <template>
   <div class="page wallet-page">
-    <PageHeader title="我的钱包" />
-
     <div class="wallet-hero">
       <div class="hero-cols">
         <div class="hero-col">
@@ -56,7 +54,6 @@
 
 <script setup>
 import { onMounted, ref } from 'vue';
-import PageHeader from '../components/PageHeader.vue';
 import { walletApi } from '../api';
 import { bizTypeText, fenToYuan, formatTime } from '../utils/format';
 

@@ -1,7 +1,5 @@
 <template>
   <div class="page">
-    <PageHeader title="实名认证" />
-
     <div class="page-body">
       <template v-if="done">
         <div class="card done-card">
@@ -52,7 +50,6 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import { storeApi } from '../api';
 import { useUserStore } from '../stores/user';
 

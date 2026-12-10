@@ -1,7 +1,5 @@
 <template>
   <div class="page">
-    <PageHeader title="绑定收款卡" />
-
     <div class="page-body">
       <div class="card">
         <div class="card-title">
@@ -57,7 +55,6 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showToast } from 'vant';
-import PageHeader from '../components/PageHeader.vue';
 import BankSelect from '../components/BankSelect.vue';
 import { storeApi } from '../api';
 import { useUserStore } from '../stores/user';

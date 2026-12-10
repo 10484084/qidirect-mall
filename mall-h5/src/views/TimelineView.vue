@@ -1,7 +1,5 @@
 <template>
   <div class="page timeline-page">
-    <PageHeader title="历史记录" />
-
     <van-tabs v-model:active="type" sticky @change="reload">
       <van-tab title="全部" name="" />
       <van-tab title="开通" name="join" />
@@ -37,7 +35,6 @@
 
 <script setup>
 import { ref } from 'vue';
-import PageHeader from '../components/PageHeader.vue';
 import { timelineApi } from '../api';
 import { eventTypeText, fenToYuan, formatTime } from '../utils/format';
 
