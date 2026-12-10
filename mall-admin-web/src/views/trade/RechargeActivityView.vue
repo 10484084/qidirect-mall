@@ -16,12 +16,11 @@ const form = reactive({
   minAmountYuan: ''
 });
 
-// 活动进行中（或已产生活动余额入账）时，门槛被锁定，编辑时不允许修改
+// 活动进行中不允许修改门槛
 const thresholdLocked = computed(() => {
   if (!editingId.value) return false;
   const row = list.value.find((r) => r.id === editingId.value);
-  if (!row) return false;
-  return row.phase === 'RUNNING' || row.phase === 'EXPIRED';
+  return row ? row.phase === 'RUNNING' : false;
 });
 
 async function load() {
@@ -193,10 +192,10 @@ function phaseMeta(phase) {
             <template #append>元</template>
           </el-input>
           <div v-if="thresholdLocked" class="form-tip form-tip-warn">
-            活动门槛已生效，不允许修改。门槛决定预存进活动余额还是常规余额，中途调整会让同一活动期内的门店被区别对待。
+            活动进行中不允许修改门槛。门槛决定预存进活动余额还是常规余额，中途调整会让同一活动期内的门店被区别对待。
           </div>
           <div v-else class="form-tip">
-            活动期内预存金额达到该门槛才计入活动余额（享买赠），低于门槛计入常规余额。全门店统一，不再按档位区分。门槛在活动开始前设定，开始后不可修改。
+            活动期内预存金额达到该门槛才计入活动余额（享买赠），低于门槛计入常规余额。全门店统一，不再按档位区分。活动开始后门槛不可修改，如需调整请先停用活动。
           </div>
         </el-form-item>
       </el-form>

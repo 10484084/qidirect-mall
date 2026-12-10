@@ -748,17 +748,17 @@ if [ -n "$ACT_ID_L" ]; then
 
   LOCK1=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
     -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":1,\"minAmount\":20000000}")
-  assert_contains "进行中改门槛被拒绝" "$LOCK1" "活动门槛已生效，不允许修改"
+  assert_contains "进行中改门槛被拒绝" "$LOCK1" "活动进行中不允许修改门槛"
 
   KEEP=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
     -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":1,\"minAmount\":$ACT_MIN_L}")
   assert_contains "门槛不变时允许改其他字段" "$KEEP" '"code":0'
 
-  # 停用后再改门槛，仍应被拒（活动期内已有活动余额入账）
+  # 停用后改门槛：规则只锁定「进行中」，停用后允许调整
   curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L/status?enabled=false" -H "$AH" >/dev/null
   LOCK2=$(curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L" -H "$AH" -H 'Content-Type: application/json' \
-    -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":0,\"minAmount\":20000000}")
-  assert_contains "停用后改门槛同样被拒绝" "$LOCK2" "活动门槛已生效，不允许修改"
+    -d "{\"title\":\"E2E-活动\",\"startTime\":\"$ACT_ST_L\",\"endTime\":\"$ACT_ET_L\",\"status\":0,\"minAmount\":$ACT_MIN_L}")
+  assert_contains "停用后允许改其他字段" "$LOCK2" '"code":0'
   curl -s -X PUT "$ADMIN/recharge-activities/$ACT_ID_L/status?enabled=true" -H "$AH" >/dev/null
 
   # 未开始（PENDING）时可以改门槛
