@@ -17,8 +17,9 @@ export const storeApi = {
   create: (data) => post('/stores', data),
   resetPhone: (id, phone) => post(`/stores/${id}/reset-phone`, { phone }),
   resetPassword: (id) => post(`/stores/${id}/reset-password`),
-  freeze: (id, reason) => post(`/stores/${id}/freeze`, { reason }),
-  unfreeze: (id, reason) => post(`/stores/${id}/unfreeze`, { reason }),
+  // 入参为 { reason } 对象；直接透传，勿再包一层 { reason }，否则后端收到对象会报「字段 reason 格式不正确」
+  freeze: (id, data) => post(`/stores/${id}/freeze`, data),
+  unfreeze: (id, data) => post(`/stores/${id}/unfreeze`, data),
   inviteQr: (id) => get(`/stores/${id}/invite-qr`),
   overrideBank: (id, data) => post(`/stores/${id}/bank`, data),
   events: (id, params) => get(`/stores/${id}/events`, params)
